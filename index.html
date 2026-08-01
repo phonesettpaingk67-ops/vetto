@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%2314171b%22%2F%3E%20%3Cpath%20d%3D%22M48%2016%20L76%2026%20v24%20c0%2017-11%2026-28%2032-17-6-28-15-28-32V26z%22%20fill%3D%22none%22%20stroke%3D%22%23e0a94a%22%20stroke-width%3D%226%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M36%2040%20L48%2064%20L60%2040%22%20fill%3D%22none%22%20stroke%3D%22%23eff1f3%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3C%2Fsvg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2096%2096%22%3E%20%3Crect%20width%3D%2296%22%20height%3D%2296%22%20rx%3D%2222%22%20fill%3D%22%2314171b%22%2F%3E%20%3Cpath%20d%3D%22M48%2016%20L76%2026%20v24%20c0%2017-11%2026-28%2032-17-6-28-15-28-32V26z%22%20fill%3D%22none%22%20stroke%3D%22%23e0a94a%22%20stroke-width%3D%226%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3Cpath%20d%3D%22M36%2040%20L48%2064%20L60%2040%22%20fill%3D%22none%22%20stroke%3D%22%23eff1f3%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%20%3C%2Fsvg%3E">
+<meta name="theme-color" content="#0e1013">
+<meta name="apple-mobile-web-app-title" content="Vetto">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Vetto — crowdfunding with a backer veto and a mutual insurance pool.">
+<meta property="og:title" content="Vetto — Backer Protection Protocol">
+<meta property="og:description" content="Back a campaign, veto a release, claim from the mutual pool.">
+<meta property="og:type" content="website">
+<title>Vetto — Backer Protection Protocol</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#15120d; --panel:#1b1712; --input:#100e0a; --sel:#241f19;
+    --line:rgba(224,169,74,0.15); --lineS:rgba(224,169,74,0.30); --track:rgba(224,169,74,0.11);
+    --ink:#f2ece1; --ink2:#d8cfc0; --dim:#9c9184; --faint:#756b60; --off:#4c453c;
+    --bar:#a88a63; --ok:#8aa860; --amber:#e0a94a; --cyan:#c08a5e; --red:#cf5b40;
+    --redInk:#ffd9cf; --redBg:#2a1109;
+  }
+  [data-theme="light"] {
+    --bg:#ebe3d5; --panel:#f4efe4; --input:#faf6ee; --sel:#ded3c0;
+    --line:rgba(60,46,28,0.17); --lineS:rgba(60,46,28,0.32); --track:rgba(60,46,28,0.13);
+    --ink:#2a2219; --ink2:#4b4033; --dim:#6f6253; --faint:#8e8171; --off:#ab9e8d;
+    --bar:#7a6244; --ok:#4f7233; --amber:#96600c; --cyan:#8a5628; --red:#a83c22;
+    --redInk:#fff6f2; --redBg:#a83c22;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; background:var(--bg); overflow-x:hidden; }
+  body { font-family:'IBM Plex Sans',system-ui,sans-serif; color:var(--ink); font-size:13px;
+         -webkit-font-smoothing:antialiased; min-height:100vh; }
+  input,button,textarea,select { font-family:'IBM Plex Mono',monospace; }
+  input:focus,textarea:focus { outline:1px solid var(--cyan); }
+  .mono { font-family:'IBM Plex Mono',monospace; }
+  .addr { overflow-wrap:anywhere; word-break:break-all; }
+  .amtwrap { position:relative; flex:1 1 0; min-width:110px; display:flex; }
+  .amtwrap input { width:100%; padding-right:38px; font-size:13px; }
+  .amtsuf { position:absolute; right:9px; top:50%; transform:translateY(-50%);
+            font-family:'IBM Plex Mono',monospace; font-size:10px;
+            letter-spacing:0.1em; color:var(--faint); pointer-events:none; }
+  .num { font-variant-numeric:tabular-nums; }
+  .lbl { font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:0.14em; color:var(--dim); }
+  .hdr { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; color:var(--dim); }
+  .panel { border:1px solid var(--line); background:var(--panel); }
+  .pad { padding:14px 16px; }
+  input[type=text],input[type=number],textarea {
+    width:100%; background:var(--input); border:1px solid var(--lineS); color:var(--ink);
+    font-size:12px; padding:8px 9px; }
+  textarea { resize:vertical; line-height:1.5; }
+  button { cursor:pointer; background:transparent; border:1px solid var(--line);
+           color:var(--ink2); font-size:11px; letter-spacing:0.12em; padding:9px 14px; }
+  button:hover:not(:disabled) { background:var(--sel); }
+  button:disabled { cursor:not-allowed; color:var(--off); border-color:var(--line); }
+  .topbar { display:flex; align-items:center; gap:16px;
+            padding:0 18px; height:62px; border-bottom:1px solid var(--line);
+            background:var(--panel); position:sticky; top:0; z-index:20; }
+  .tb-right { display:flex; align-items:center; gap:10px; margin-left:auto; flex:0 0 auto; }
+  .nav { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; }
+  .nav::-webkit-scrollbar { display:none; }
+  .nav button { border:1px solid transparent; padding:7px 13px; font-size:10px;
+                letter-spacing:0.14em; color:var(--faint); }
+  .nav button.on { color:var(--ink); border-color:var(--lineS); background:var(--sel); }
+  .wrap { max-width:1600px; margin:0 auto; padding:20px 18px 40px; }
+  .grid2 { display:grid; grid-template-columns:minmax(0,1fr) 372px; gap:20px; align-items:start; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); gap:14px; }
+  .pill { font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:0.1em;
+          padding:3px 7px; white-space:nowrap; border:1px solid; }
+  .track { height:8px; background:var(--track); position:relative; }
+  .fill { position:absolute; inset:0 auto 0 0; }
+  .mark { position:absolute; top:-3px; bottom:-3px; width:1px; }
+  .ribbon { display:flex; gap:4px; overflow-x:auto; padding:14px; }
+  .stage { flex:1 1 0; display:flex; align-items:center; gap:7px; padding:8px 10px;
+           min-width:120px; border:1px solid var(--line); background:var(--bg); }
+  .dot { flex:0 0 auto; width:6px; height:6px; border-radius:50%; background:var(--lineS); }
+  .cd { font-family:'IBM Plex Mono',monospace; font-weight:500; font-size:52px;
+        line-height:1; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%);
+           background:var(--panel); border:1px solid var(--lineS); padding:11px 18px;
+           font-family:'IBM Plex Mono',monospace; font-size:11px; z-index:100;
+           max-width:80vw; display:none; }
+  .toast.err { border-color:var(--red); color:var(--red); }
+  .k { display:flex; justify-content:space-between; font-family:'IBM Plex Mono',monospace;
+       font-size:11px; padding:5px 0; border-bottom:1px solid var(--track); }
+  .k span:last-child { color:var(--ink2); }
+  .big { font-family:'IBM Plex Mono',monospace; font-size:34px; line-height:1;
+         letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
+  .hint { font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--faint);
+          line-height:1.7; }
+  .empty { padding:40px 18px; text-align:center; font-family:'IBM Plex Mono',monospace;
+           font-size:11px; color:var(--faint); }
+
+  @media (max-width: 900px) {
+    .grid2 { grid-template-columns:minmax(0,1fr); gap:16px; }
+  }
+
+  @media (max-width: 720px) {
+    .topbar { height:auto; flex-wrap:wrap; gap:0; padding:10px 12px 0; }
+    .brand { order:1; flex:1 1 auto; }
+    .tb-right { order:2; margin-left:auto; }
+    .nav { order:3; width:100%; margin-top:10px; padding-top:8px; padding-bottom:8px;
+           border-top:1px solid var(--line); }
+    .nav button { flex:1 0 auto; padding:8px 12px; }
+    .brand { border-right:none; margin-right:0; padding-right:0; }
+    .brand svg { width:30px; height:30px; }
+    .brand-name { font-size:17px; letter-spacing:0.2em; }
+    .brand-sub { font-size:7.5px; }
+    .wrap { padding:14px 12px 32px; }
+    .cd { font-size:38px; }
+    .big { font-size:28px; }
+    .cards { grid-template-columns:minmax(0,1fr); }
+    .stage { min-width:112px; }
+    .ribbon { padding:12px; }
+    .mstack { grid-template-columns:minmax(0,1fr) !important; }
+    .astack { grid-template-columns:minmax(0,1fr) !important; }
+    .cdrow { grid-template-columns:minmax(0,1fr) !important; gap:10px !important; }
+    .cdrow > div:last-child { text-align:left !important; }
+    .posrow { flex-direction:column; align-items:flex-start !important; gap:10px; }
+    .posrow > div:last-child { flex-wrap:wrap; gap:14px !important; }
+    .k { font-size:10px; }
+  }
+
+  @media (max-width: 420px) {
+    .brand-sub { display:none; }
+    .cd { font-size:32px; }
+    .nav button { font-size:9px; padding:8px 9px; letter-spacing:0.1em; }
+  }
+  .brand { display:flex; align-items:center; gap:11px; padding-right:6px;
+           border-right:1px solid var(--line); margin-right:14px; }
+  .brand svg { display:block; flex:0 0 auto; }
+  .brand-txt { display:flex; flex-direction:column; gap:2px; line-height:1; }
+  .brand-name { font-family:'IBM Plex Mono',monospace; font-weight:600;
+                font-size:20px; letter-spacing:0.24em; }
+  .brand-sub { font-family:'IBM Plex Mono',monospace; font-size:8.5px;
+               letter-spacing:0.2em; color:var(--dim); }
+  .tsw { position:relative; width:54px; height:27px; padding:0; flex:0 0 auto;
+         border:1px solid var(--lineS); border-radius:14px; background:var(--input); }
+  .tsw:hover { background:var(--input); border-color:var(--amber); }
+  .tsw-knob { position:absolute; top:2px; left:2px; width:21px; height:21px;
+              border-radius:50%; background:var(--amber);
+              display:flex; align-items:center; justify-content:center;
+              transition:left .22s cubic-bezier(.4,0,.2,1); }
+  [data-theme="light"] .tsw-knob { left:29px; }
+  .tsw-knob svg { width:13px; height:13px; stroke:var(--bg); fill:none;
+                  stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .tsw-sun { display:none; }
+  [data-theme="light"] .tsw-sun { display:block; }
+  [data-theme="light"] .tsw-moon { display:none; }
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="topbar">
+    <div class="brand">
+      <svg width="38" height="38" viewBox="0 0 96 96" aria-hidden="true">
+        <path d="M48 16 L76 26 v24 c0 17-11 26-28 32-17-6-28-15-28-32V26z"
+              fill="none" stroke="var(--amber)" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M36 40 L48 64 L60 40" fill="none" stroke="var(--ink)"
+              stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-txt">
+        <span class="brand-name">VETTO</span>
+        <span class="brand-sub">BACKER PROTECTION</span>
+      </span>
+    </div>
+    <div class="nav" id="nav"></div>
+  <div class="tb-right">
+    <span class="mono" id="netLabel" style="font-size:10px;color:var(--dim);">NOT CONNECTED</span>
+    <button id="themeBtn" class="tsw" role="switch" aria-checked="false"
+            aria-label="Switch between dark and light theme">
+      <span class="tsw-knob">
+        <svg class="tsw-moon" viewBox="0 0 24 24"><path d="M20 14a8 8 0 0 1-10-10 8 8 0 1 0 10 10z"/></svg>
+        <svg class="tsw-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>
+      </span>
+    </button>
+    <button id="walletBtn" style="font-size:11px;padding:7px 12px;">CONNECT WALLET</button>
+  </div>
+</div>
+
+<div class="wrap" id="view"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const E = ethers;
+
+/* ─── contract interfaces (human-readable ABI) ─────────────────────── */
+const FACTORY_ABI = [
+  "function campaignCount() view returns (uint256)",
+  "function getCampaigns(uint256,uint256) view returns (address[])",
+  "function isCampaign(address) view returns (bool)",
+  "function mutual() view returns (address)",
+  "function platformTreasury() view returns (address)",
+  "function createCampaign(uint256,uint256,uint256,string) payable returns (address)",
+  "function requiredBond(uint256) view returns (uint256)",
+  "event CampaignCreated(address indexed campaign, address indexed creator, uint256 goal, uint256 fundingDeadline)"
+];
+const CAMPAIGN_ABI = [
+  "function state() view returns (uint8)",
+  "function creator() view returns (address)",
+  "function description() view returns (string)",
+  "function goal() view returns (uint256)",
+  "function totalRaised() view returns (uint256)",
+  "function donations(address) view returns (uint256)",
+  "function fundingDeadline() view returns (uint256)",
+  "function commitmentLock() view returns (uint256)",
+  "function deliveryDeadline() view returns (uint256)",
+  "function vetoEndsAt() view returns (uint256)",
+  "function progressBps() view returns (uint256)",
+  "function vetoBps() view returns (uint256)",
+  "function confirmationBps() view returns (uint256)",
+  "function backerCount() view returns (uint256)",
+  "function hasVetoed(address) view returns (bool)",
+  "function hasConfirmed(address) view returns (bool)",
+  "function fundsReleased() view returns (bool)",
+  "function vetoed() view returns (bool)",
+  "function donate() payable",
+  "function withdrawPledge()",
+  "function claimRefund()",
+  "function requestWithdrawal()",
+  "function vetoWithdrawal()",
+  "function executeWithdrawal()",
+  "function confirmDelivery()",
+  "function bond() view returns (uint256)",
+  "function bondSettled() view returns (bool)",
+  "function reclaimBond()",
+  "function slashBond()"
+];
+const MUTUAL_ABI = [
+  "function owner() view returns (address)",
+  "function factory() view returns (address)",
+  "function poolBalance() view returns (uint256)",
+  "function maxClaimNow() view returns (uint256)",
+  "function campaignRemaining(address) view returns (uint256)",
+  "function campaignPaidOut(address) view returns (uint256)",
+  "function totalMemberWeight() view returns (uint256)",
+  "function totalPaidOut() view returns (uint256)",
+  "function memberWeight(address) view returns (uint256)",
+  "function pendingPayout(address) view returns (uint256)",
+  "function registered(address,address) view returns (bool)",
+  "function hasClaimed(address,address) view returns (bool)",
+  "function hasVoted(uint256,address) view returns (bool)",
+  "function claimCount() view returns (uint256)",
+  "function getClaim(uint256) view returns (address,address,uint256,uint256,uint256,uint256,bool,bool)",
+  "function setFactory(address)",
+  "function joinMutual(address)",
+  "function fileClaim(address) returns (uint256)",
+  "function voteOnClaim(uint256,bool)",
+  "function resolveClaim(uint256)",
+  "function withdrawPayout()"
+];
+
+/* ─── app state ────────────────────────────────────────────────────── */
+const STAGES = ["Funding","Failed","PendingRelease","VetoWindow","Vetoed",
+                "ReadyToRelease","Delivering","Delivered","DeliveryFailed"];
+const RIBBON = ["Funding","PendingRelease","VetoWindow","ReadyToRelease","Delivering","Delivered"];
+const TERMINAL = { Failed:"Funding", Vetoed:"VetoWindow", DeliveryFailed:"Delivering" };
+const COL = { Funding:"var(--cyan)", Failed:"var(--dim)", PendingRelease:"var(--amber)",
+  VetoWindow:"var(--amber)", Vetoed:"var(--dim)", ReadyToRelease:"var(--ok)",
+  Delivering:"var(--cyan)", Delivered:"var(--ok)", DeliveryFailed:"var(--dim)" };
+
+const S = {
+  page:"setup", account:null, chainId:null, provider:null, signer:null,
+  mutualAddr:"0x757A3e38C44537ae4bF973184b3432b1ec72079b",
+  factoryAddr:"0xb0fB28Ea53a567048b4A369b00426E4918f2adD9",
+  campaigns:[], sel:null, pool:null, claims:[], mine:{}, busy:false,
+  form:{ goal:"0.01", fmins:"10", dmins:"6", desc:"Test campaign" },
+  amount:"0.006", claimTarget:""
+};
+
+/* ─── helpers ──────────────────────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+const esc = s => String(s??"").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+const short = a => a ? a.slice(0,6)+"…"+a.slice(-4) : "—";
+const eth = w => { try { return Number(E.formatEther(w)).toFixed(4).replace(/0+$/,"").replace(/\.$/,""); }
+                   catch { return "0"; } };
+const bps = b => (Number(b)/100).toFixed(1);
+const now = () => Math.floor(Date.now()/1000);
+function clock(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const p = v => String(v).padStart(2,"0");
+  return p(Math.floor(sec/3600))+":"+p(Math.floor((sec%3600)/60))+":"+p(sec%60);
+}
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg; t.className = "toast" + (isErr ? " err" : "");
+  t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.style.display = "none", isErr ? 7000 : 4000);
+}
+function errMsg(e) {
+  const raw = e?.reason || e?.shortMessage || e?.info?.error?.message || e?.message || String(e);
+  const m = raw.match(/([A-Z][A-Za-z]+)\(\)/);
+  if (m) return "REVERTED: " + m[1];
+  if (/user rejected|denied/i.test(raw)) return "CANCELLED IN WALLET";
+  return raw.slice(0,140).toUpperCase();
+}
+
+/* ─── wallet ───────────────────────────────────────────────────────── */
+async function connect() {
+  if (!window.ethereum) return toast("NO WALLET FOUND — INSTALL METAMASK", true);
+  try {
+    S.provider = new E.BrowserProvider(window.ethereum);
+    await S.provider.send("eth_requestAccounts", []);
+    S.signer = await S.provider.getSigner();
+    S.account = await S.signer.getAddress();
+    const net = await S.provider.getNetwork();
+    S.chainId = Number(net.chainId);
+    $("walletBtn").textContent = short(S.account);
+    $("netLabel").textContent = ({1:"MAINNET",11155111:"SEPOLIA",1337:"LOCAL",31337:"LOCAL"})[S.chainId]
+      || ("CHAIN "+S.chainId);
+    window.ethereum.on("accountsChanged", () => location.reload());
+    window.ethereum.on("chainChanged", () => location.reload());
+    toast("CONNECTED " + short(S.account));
+    await refresh();
+  } catch (e) { toast(errMsg(e), true); }
+}
+
+function factory(withSigner) {
+  if (!S.factoryAddr) throw new Error("Factory address not set");
+  return new E.Contract(S.factoryAddr, FACTORY_ABI, withSigner ? S.signer : S.provider);
+}
+function mutual(withSigner) {
+  if (!S.mutualAddr) throw new Error("Mutual address not set");
+  return new E.Contract(S.mutualAddr, MUTUAL_ABI, withSigner ? S.signer : S.provider);
+}
+function campaign(addr, withSigner) {
+  return new E.Contract(addr, CAMPAIGN_ABI, withSigner ? S.signer : S.provider);
+}
+
+async function send(fn, label) {
+  if (S.busy) return;
+  if (!S.signer) return toast("CONNECT WALLET FIRST", true);
+  S.busy = true; render();
+  try {
+    toast(label + " — CONFIRM IN WALLET");
+    const tx = await fn();
+    toast(label + " — MINING " + tx.hash.slice(0,10) + "…");
+    await tx.wait();
+    toast(label + " — CONFIRMED");
+    await refresh();
+  } catch (e) { toast(errMsg(e), true); }
+  finally { S.busy = false; render(); }
+}
+
+/* ─── data loading ─────────────────────────────────────────────────── */
+async function loadCampaigns() {
+  if (!S.factoryAddr || !S.provider) { S.campaigns = []; return; }
+  const f = factory(false);
+  const n = Number(await f.campaignCount());
+  if (n === 0) { S.campaigns = []; return; }
+  const addrs = await f.getCampaigns(0, Math.min(n, 50));
+  S.campaigns = await Promise.all(addrs.map(async a => {
+    const c = campaign(a, false);
+    const [st, cr, desc, goal, raised, fd, cl, dd, ve, backers, released, bond, bondSettled] =
+      await Promise.all([
+        c.state(), c.creator(), c.description(), c.goal(), c.totalRaised(),
+        c.fundingDeadline(), c.commitmentLock(), c.deliveryDeadline(),
+        c.vetoEndsAt(), c.backerCount(), c.fundsReleased(), c.bond(), c.bondSettled()
+      ]);
+    let mine = 0n, vetoed = false, confirmed = false;
+    if (S.account) {
+      [mine, vetoed, confirmed] = await Promise.all([
+        c.donations(S.account), c.hasVetoed(S.account), c.hasConfirmed(S.account)
+      ]);
+    }
+    const [vb, cb] = await Promise.all([c.vetoBps(), c.confirmationBps()]);
+    return { addr:a, state:Number(st), stage:STAGES[Number(st)], creator:cr, desc, goal, raised,
+             fundingDeadline:Number(fd), commitmentLock:Number(cl), deliveryDeadline:Number(dd),
+             vetoEndsAt:Number(ve), backers:Number(backers), released,
+             mine, vetoed, confirmed, vetoBps:Number(vb), confirmBps:Number(cb),
+             bond, bondSettled };
+  }));
+  if (S.sel === null && S.campaigns.length) S.sel = 0;
+  if (S.sel !== null && S.sel >= S.campaigns.length) S.sel = S.campaigns.length ? 0 : null;
+}
+
+async function loadPool() {
+  if (!S.mutualAddr || !S.provider) { S.pool = null; return; }
+  const m = mutual(false);
+  const [bal, max, weight, paid, owner, fac] = await Promise.all([
+    m.poolBalance(), m.maxClaimNow(), m.totalMemberWeight(),
+    m.totalPaidOut(), m.owner(), m.factory()
+  ]);
+  let myW = 0n, pending = 0n;
+  if (S.account) [myW, pending] = await Promise.all([
+    m.memberWeight(S.account), m.pendingPayout(S.account)
+  ]);
+  S.pool = { balance:bal, maxClaim:max, totalWeight:weight, paidOut:paid,
+             owner, factory:fac, myWeight:myW, pending };
+}
+
+async function loadClaims() {
+  if (!S.mutualAddr || !S.provider) { S.claims = []; return; }
+  const m = mutual(false);
+  const n = Number(await m.claimCount());
+  const ids = Array.from({length:Math.min(n,50)}, (_,i) => n-1-i);
+  S.claims = await Promise.all(ids.map(async id => {
+    const c = await m.getClaim(id);
+    let voted = false;
+    if (S.account) voted = await m.hasVoted(id, S.account);
+    return { id, claimant:c[0], campaign:c[1], amount:c[2], votingEnds:Number(c[3]),
+             approve:c[4], reject:c[5], resolved:c[6], approved:c[7], voted };
+  }));
+}
+
+async function refresh() {
+  if (!S.provider) return render();
+  try { await Promise.all([loadCampaigns(), loadPool(), loadClaims()]); }
+  catch (e) { console.error(e); toast(errMsg(e), true); }
+  render();
+}
+
+/* ─── rendering ────────────────────────────────────────────────────── */
+const PAGES = [["setup","SETUP"],["campaigns","CAMPAIGNS"],["campaign","CAMPAIGN"],
+               ["pool","POOL"],["claims","CLAIMS"]];
+
+function renderNav() {
+  $("nav").innerHTML = PAGES.map(([k,label]) =>
+    `<button class="${S.page===k?"on":""}" data-page="${k}">${label}</button>`).join("");
+  $("nav").querySelectorAll("button").forEach(b =>
+    b.onclick = () => { S.page = b.dataset.page; render(); });
+}
+
+function pill(stage) {
+  const c = COL[stage] || "var(--dim)";
+  return `<span class="pill" style="border-color:${c};color:${c};">${stage}</span>`;
+}
+
+function pageSetup() {
+  const p = S.pool;
+  const wired = p && p.factory !== E.ZeroAddress;
+  const isOwner = p && S.account && p.owner.toLowerCase() === S.account.toLowerCase();
+  return `
+  <div class="grid2">
+    <div>
+      <div class="hdr" style="margin-bottom:14px;">CONTRACT WIRING</div>
+      <div class="panel pad">
+        <label class="lbl">MUTUAL ADDRESS (BackerProtectionMutual)</label>
+        <input type="text" id="inMutual" value="${esc(S.mutualAddr)}"
+               placeholder="0x…" style="margin:6px 0 14px;">
+        <label class="lbl">FACTORY ADDRESS (CampaignFactory)</label>
+        <input type="text" id="inFactory" value="${esc(S.factoryAddr)}"
+               placeholder="0x…" style="margin:6px 0 14px;">
+        <div style="display:flex;gap:8px;">
+          <button id="btnLoad" style="flex:1;">LOAD CONTRACTS</button>
+          <button id="btnSetFactory" ${!isOwner||wired?"disabled":""} style="flex:1;">
+            ${wired?"FACTORY ALREADY WIRED":"CALL setFactory()"}</button>
+        </div>
+        ${p ? `<div style="margin-top:14px;">
+          <div class="k"><span>MUTUAL OWNER</span><span>${short(p.owner)}${isOwner?" (YOU)":""}</span></div>
+          <div class="k"><span>WIRED FACTORY</span><span>${wired?short(p.factory):"NOT SET"}</span></div>
+        </div>` : `<div class="hint" style="margin-top:12px;">
+          Paste both addresses and press LOAD CONTRACTS.</div>`}
+      </div>
+      <div class="hint" style="margin-top:12px;">
+        Deploy order: BackerProtectionMutual → CampaignFactory(mutual, treasury) → setFactory(factory).<br>
+        setFactory can only be called once, by the account that deployed the Mutual.
+      </div>
+    </div>
+    <div>
+      <div class="hdr" style="margin-bottom:14px;">PROTOCOL CONSTANTS</div>
+      <div class="panel pad">
+        <div class="k"><span>MUTUAL LEVY</span><span>3.00%</span></div>
+        <div class="k"><span>PLATFORM FEE</span><span>1.00%</span></div>
+        <div class="k"><span>CREATOR SHARE</span><span>96.00%</span></div>
+        <div class="k"><span>CREATOR BOND</span><span>20% OF GOAL</span></div>
+        <div class="k"><span>VETO THRESHOLD</span><span>33.00%</span></div>
+        <div class="k"><span>CONFIRM THRESHOLD</span><span>50.00%</span></div>
+        <div class="k"><span>MAX CLAIM / CLAIMANT</span><span>20% OF POOL</span></div>
+        <div class="k"><span>MAX CLAIM / CAMPAIGN</span><span>30% OF POOL</span></div>
+        <div class="k"><span>REJECT THRESHOLD</span><span>67% OF WEIGHT</span></div>
+        <div class="k"><span>VETO PERIOD</span><span>5 MINUTES</span></div>
+        <div class="k" style="border:none;"><span>CLAIM VOTING</span><span>5 MINUTES</span></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function bondPreview() {
+  try {
+    const wei = E.parseEther(S.form.goal || "0");
+    return eth(wei * 2000n / 10000n);
+  } catch { return "—"; }
+}
+
+function pageCampaigns() {
+  const cards = S.campaigns.length ? S.campaigns.map((c,i) => {
+    const pct = Math.min(100, Number(c.raised)*100/Math.max(1,Number(c.goal)));
+    return `<div class="panel" style="padding:14px;cursor:pointer;border-left:2px solid ${COL[c.stage]};"
+                 data-sel="${i}">
+      <div class="row" style="align-items:flex-start;margin-bottom:10px;">
+        <div style="font-size:13px;font-weight:500;line-height:1.35;">${esc(c.desc)}</div>
+        ${pill(c.stage)}
+      </div>
+      <div class="track" style="height:4px;margin-bottom:8px;">
+        <div class="fill" style="width:${pct}%;background:${pct>=100?"var(--ok)":"var(--bar)"};"></div>
+      </div>
+      <div class="row mono" style="font-size:11px;">
+        <span>${eth(c.raised)}<span style="color:var(--faint);"> / ${eth(c.goal)} ETH</span></span>
+        <span style="color:${pct>=100?"var(--ok)":"var(--dim)"};">${pct.toFixed(1)}%</span>
+      </div>
+      <div class="row mono" style="font-size:10px;color:var(--faint);margin-top:7px;">
+        <span>${short(c.addr)}</span><span>${c.backers} backers</span>
+      </div>
+    </div>`;
+  }).join("") : `<div class="empty panel">NO CAMPAIGNS YET — CREATE ONE →</div>`;
+
+  return `
+  <div class="grid2">
+    <div>
+      <div class="row" style="margin-bottom:14px;">
+        <span class="hdr">CAMPAIGN REGISTRY</span>
+        <span class="mono" style="font-size:10px;color:var(--faint);">${S.campaigns.length} TOTAL</span>
+      </div>
+      <div class="cards">${cards}</div>
+    </div>
+    <div>
+      <div class="hdr" style="margin-bottom:14px;">START A CAMPAIGN</div>
+      <div class="panel pad">
+        <label class="lbl">GOAL (ETH)</label>
+        <input type="text" id="fGoal" value="${esc(S.form.goal)}" style="margin:6px 0 12px;">
+        <label class="lbl">FUNDING WINDOW (MINUTES, MIN 10)</label>
+        <input type="text" id="fMins" value="${esc(S.form.fmins)}" style="margin:6px 0 12px;">
+        <label class="lbl">DELIVERY WINDOW (MINUTES)</label>
+        <input type="text" id="dMins" value="${esc(S.form.dmins)}" style="margin:6px 0 12px;">
+        <label class="lbl">DESCRIPTION</label>
+        <textarea id="fDesc" rows="3" style="margin:6px 0 12px;">${esc(S.form.desc)}</textarea>
+        <div class="k" style="margin:0 0 12px;"><span>REQUIRED BOND (20%)</span>
+          <span style="color:var(--amber);">${bondPreview()} ETH</span></div>
+        <button id="btnCreate" style="width:100%;" ${S.busy?"disabled":""}>
+          CREATE CAMPAIGN + POST BOND</button>
+        <div class="hint" style="margin-top:10px;">
+          You must post 20% of the goal as a bond. It is returned if delivery is
+          confirmed, or if the campaign fails or is vetoed. It is slashed into the
+          mutual pool if you take the funds and delivery is never confirmed.
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function pageCampaign() {
+  if (S.sel === null || !S.campaigns[S.sel])
+    return `<div class="empty panel">NO CAMPAIGN SELECTED — PICK ONE FROM CAMPAIGNS</div>`;
+  const c = S.campaigns[S.sel];
+  const slot = TERMINAL[c.stage] || c.stage;
+  const isCreator = S.account && c.creator.toLowerCase() === S.account.toLowerCase();
+
+  const ribbon = RIBBON.map((base,i) => {
+    const on = base === slot;
+    const name = on ? c.stage : base;
+    const col = COL[name];
+    return `<div style="display:flex;align-items:center;gap:4px;flex:1 1 0;min-width:0;">
+      <div class="stage" style="${on?`border-color:${col};background:var(--sel);`:""}">
+        <span class="dot" style="${on?`background:${col};`:""}"></span>
+        <span class="mono" style="font-size:10px;white-space:nowrap;overflow:hidden;
+              text-overflow:ellipsis;color:${on?col:"var(--faint)"};">${name}</span>
+      </div>
+      ${i<RIBBON.length-1?`<span class="mono" style="font-size:12px;color:var(--faint);">→</span>`:""}
+    </div>`;
+  }).join("");
+
+  let target = 0, cdLabel = "SETTLED", next = "—", onExpiry = "terminal state";
+  if (c.state === 0) { target = c.fundingDeadline; cdLabel = "FUNDING CLOSES IN";
+    next = "PendingRelease / Failed"; onExpiry = "goal check"; }
+  else if (c.state === 3) { target = c.vetoEndsAt; cdLabel = "VETO WINDOW CLOSES IN";
+    next = "ReadyToRelease"; onExpiry = "release unlocks"; }
+  else if (c.state === 6) { target = c.deliveryDeadline; cdLabel = "DELIVERY DEADLINE IN";
+    next = "DeliveryFailed"; onExpiry = "claims open"; }
+  const secs = target ? target - now() : 0;
+  const urgent = c.state === 3;
+
+  const pct = Math.min(100, Number(c.raised)*100/Math.max(1,Number(c.goal)));
+  const lockPassed = now() >= c.commitmentLock;
+
+  const canBack = c.state===0 && !isCreator;
+  const canPull = c.state===0 && !lockPassed && c.mine > 0n;
+  const canVeto = c.state===3 && c.mine > 0n && !c.vetoed;
+  const canConfirm = c.state===6 && c.mine > 0n && !c.confirmed;
+  const canRefund = (c.state===1 || c.state===4) && c.mine > 0n;
+  const canRequest = isCreator && c.state===2;
+  const canExecute = isCreator && c.state===5;
+  const canReclaim = isCreator && !c.bondSettled &&
+    (c.state===7 || c.state===1 || c.state===4);
+  const canSlash = !c.bondSettled && c.state===8;
+
+  const b = (id,label,on,col) =>
+    `<button id="${id}" ${on&&!S.busy?"":"disabled"} style="width:100%;${on?
+      `border-color:${col};color:${col};`:""}">${label}</button>`;
+
+  return `
+  <div style="margin-bottom:16px;">
+    <div class="row" style="align-items:flex-start;flex-wrap:wrap;gap:10px;">
+      <div style="min-width:0;flex:1 1 240px;">
+        <div class="mono" style="font-size:10px;letter-spacing:0.16em;color:var(--faint);
+             margin-bottom:6px;overflow-wrap:anywhere;">
+          CONTRACT ${c.addr}</div>
+        <div style="font-size:22px;font-weight:600;line-height:1.2;">${esc(c.desc)}</div>
+        <div class="mono" style="font-size:11px;color:var(--dim);margin-top:6px;">
+          CREATOR ${short(c.creator)}${isCreator?" (YOU)":""} · ${c.backers} BACKERS</div>
+      </div>
+      ${pill(c.stage)}
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:16px;">
+    <div class="ribbon">${ribbon}</div>
+    <div class="cdrow" style="display:grid;grid-template-columns:1fr auto;align-items:center;gap:20px;
+                padding:14px 18px 16px;border-top:1px solid var(--line);">
+      <div>
+        <div class="mono" style="font-size:10px;letter-spacing:0.18em;margin-bottom:4px;
+             color:${urgent?"var(--amber)":"var(--dim)"};">${cdLabel}</div>
+        <div class="cd" id="cdText" data-target="${target}"
+             style="color:${urgent?"var(--amber)":"var(--ink)"};">${target?clock(secs):"—"}</div>
+      </div>
+      <div class="mono" style="text-align:right;font-size:10px;line-height:1.9;color:var(--dim);">
+        <div>NEXT STATE <span style="color:var(--ink2);">${next}</span></div>
+        <div>ON EXPIRY <span style="color:var(--ink2);">${onExpiry}</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mstack" style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);
+              border:1px solid var(--line);margin-bottom:16px;">
+    <div style="background:var(--panel);padding:13px 15px;">
+      <div class="row" style="margin-bottom:9px;">
+        <span class="lbl">FUNDING PROGRESS</span>
+        <span class="mono" style="font-size:11px;color:var(--ok);">${pct.toFixed(1)}%</span>
+      </div>
+      <div class="track" style="margin-bottom:9px;">
+        <div class="fill" style="width:${pct}%;background:${pct>=100?"var(--ok)":"var(--bar)"};"></div>
+      </div>
+      <div class="mono num" style="font-size:15px;">${eth(c.raised)}
+        <span style="font-size:11px;color:var(--faint);"> / ${eth(c.goal)} ETH</span></div>
+    </div>
+    <div style="background:var(--panel);padding:13px 15px;">
+      <div class="row" style="margin-bottom:9px;">
+        <span class="lbl" style="color:var(--amber);">VETO WEIGHT</span>
+        <span class="mono" style="font-size:11px;color:var(--amber);">${bps(c.vetoBps)}% / 33%</span>
+      </div>
+      <div class="track" style="margin-bottom:9px;">
+        <div class="fill" style="width:${Math.min(100,c.vetoBps/100)}%;background:var(--amber);"></div>
+        <div class="mark" style="left:33%;background:var(--amber);"></div>
+      </div>
+      <div class="mono" style="font-size:11px;color:var(--dim);">
+        ${c.vetoBps>=3300?"THRESHOLD MET — RELEASE BLOCKED"
+          :(33-c.vetoBps/100).toFixed(1)+"% MORE TO BLOCK"}</div>
+    </div>
+    <div style="background:var(--panel);padding:13px 15px;">
+      <div class="row" style="margin-bottom:9px;">
+        <span class="lbl">DELIVERY CONFIRMED</span>
+        <span class="mono" style="font-size:11px;color:var(--cyan);">${bps(c.confirmBps)}% / 50%</span>
+      </div>
+      <div class="track" style="margin-bottom:9px;">
+        <div class="fill" style="width:${Math.min(100,c.confirmBps/100)}%;background:var(--cyan);"></div>
+        <div class="mark" style="left:50%;background:var(--cyan);"></div>
+      </div>
+      <div class="mono" style="font-size:11px;color:var(--dim);">
+        ${c.confirmBps>=5000?"CONFIRMED — DELIVERED"
+          :(50-c.confirmBps/100).toFixed(1)+"% MORE TO CONFIRM"}</div>
+    </div>
+  </div>
+
+  <div class="panel row posrow" style="padding:12px 16px;margin-bottom:16px;flex-wrap:wrap;">
+    <div style="display:flex;align-items:baseline;gap:12px;">
+      <span class="lbl">MY POSITION</span>
+      <span class="mono num" style="font-size:22px;">${eth(c.mine)}
+        <span style="font-size:12px;color:var(--faint);"> ETH</span></span>
+    </div>
+    <div class="mono" style="display:flex;gap:24px;font-size:11px;color:var(--dim);flex-wrap:wrap;">
+      <span>CREATOR BOND <span style="color:${c.bondSettled?"var(--faint)":"var(--amber)"};">${eth(c.bond)} ETH${c.bondSettled?" (SETTLED)":""}</span></span>
+      <span>PLEDGE LOCK ${lockPassed?'<span style="color:var(--amber);">CLOSED</span>'
+        :'<span style="color:var(--ok);">OPEN</span>'}</span>
+      <span>VETO CAST <span style="color:var(--ink2);">${c.vetoed?"YES":"NO"}</span></span>
+      <span>CONFIRMED <span style="color:var(--ink2);">${c.confirmed?"YES":"NO"}</span></span>
+    </div>
+  </div>
+
+  <div class="panel pad">
+    <div class="row" style="margin-bottom:12px;">
+      <span class="lbl">ACTIONS</span>
+      <span class="mono" style="font-size:10px;color:var(--faint);">
+        ${isCreator?"CREATOR VIEW":"BACKER VIEW"}</span>
+    </div>
+
+    <button id="btnVeto" ${canVeto&&!S.busy?"":"disabled"}
+      style="width:100%;display:flex;align-items:center;justify-content:space-between;
+             padding:16px 18px;margin-bottom:10px;
+             ${canVeto?`border-color:var(--red);color:var(--redInk);background:var(--redBg);`:""}">
+      <span style="font-size:16px;font-weight:600;letter-spacing:0.16em;">VETO RELEASE</span>
+      <span class="mono" style="font-size:11px;">
+        ${canVeto?"COMMITS "+eth(c.mine)+" ETH OF WEIGHT · IRREVERSIBLE"
+          :c.vetoed?"YOU ALREADY VETOED":"ONLY DURING VETO WINDOW"}</span>
+    </button>
+
+    <div class="astack" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div style="display:flex;gap:8px;align-items:stretch;">
+        <div class="amtwrap">
+          <input type="text" id="inAmount" inputmode="decimal"
+                 value="${esc(S.amount)}" placeholder="0.006"
+                 aria-label="Amount in ETH">
+          <span class="amtsuf">ETH</span>
+        </div>
+        <div style="flex:1 1 0;min-width:0;">
+          ${b("btnBack","BACK CAMPAIGN",canBack,"var(--ok)")}
+        </div>
+      </div>
+      ${b("btnPull","WITHDRAW MY PLEDGE",canPull,"var(--amber)")}
+      ${b("btnConfirm","CONFIRM DELIVERY",canConfirm,"var(--cyan)")}
+      ${b("btnRefund","CLAIM REFUND",canRefund,"var(--ink2)")}
+      ${b("btnRequest","REQUEST WITHDRAWAL",canRequest,"var(--amber)")}
+      ${b("btnExecute","EXECUTE WITHDRAWAL (96/3/1)",canExecute,"var(--ok)")}
+      ${b("btnReclaim","RECLAIM MY BOND",canReclaim,"var(--ok)")}
+      ${b("btnSlash","SLASH BOND INTO POOL",canSlash,"var(--red)")}
+    </div>
+  </div>`;
+}
+
+function pagePool() {
+  if (!S.pool) return `<div class="empty panel">LOAD CONTRACTS ON THE SETUP PAGE FIRST</div>`;
+  const p = S.pool;
+  const myShare = Number(p.totalWeight) ? Number(p.myWeight)*100/Number(p.totalWeight) : 0;
+  const eligible = S.campaigns.filter(c =>
+    c.mine > 0n && S.account && c.creator.toLowerCase() !== S.account.toLowerCase());
+  return `
+  <div class="grid2">
+    <div>
+      <div class="hdr" style="margin-bottom:14px;">MUTUAL INSURANCE POOL</div>
+      <div class="panel pad">
+        <div class="lbl">POOL BALANCE</div>
+        <div class="big" style="margin:6px 0 18px;">${eth(p.balance)}
+          <span style="font-size:14px;color:var(--faint);"> ETH</span></div>
+        <div class="mstack" style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);
+                    border:1px solid var(--line);">
+          <div style="background:var(--bg);padding:10px 12px;">
+            <div class="lbl">MAX SINGLE PAYOUT</div>
+            <div class="mono num" style="font-size:14px;margin-top:4px;">${eth(p.maxClaim)} ETH</div>
+          </div>
+          <div style="background:var(--bg);padding:10px 12px;">
+            <div class="lbl">LIFETIME PAID OUT</div>
+            <div class="mono num" style="font-size:14px;margin-top:4px;">${eth(p.paidOut)} ETH</div>
+          </div>
+        </div>
+        <div style="margin-top:14px;">
+          <div class="k"><span>TOTAL MEMBER WEIGHT</span><span>${eth(p.totalWeight)} ETH</span></div>
+          <div class="k"><span>MY MEMBER WEIGHT</span><span>${eth(p.myWeight)} ETH</span></div>
+          <div class="k"><span>MY VOTING SHARE</span><span>${myShare.toFixed(2)}%</span></div>
+          <div class="k" style="border:none;"><span>PENDING PAYOUT</span>
+            <span style="color:${p.pending>0n?"var(--ok)":"var(--ink2)"};">${eth(p.pending)} ETH</span></div>
+        </div>
+        ${p.pending>0n?`<button id="btnPayout" style="width:100%;margin-top:14px;
+          border-color:var(--ok);color:var(--ok);">WITHDRAW ${eth(p.pending)} ETH PAYOUT</button>`:""}
+      </div>
+      <div class="hint" style="margin-top:12px;">
+        The pool is funded only by the 3% levy on successful campaigns. A single claim is
+        capped at 20% of the balance, so compensation is partial by design — roughly 33
+        successful campaigns fund one full failure.
+      </div>
+    </div>
+    <div>
+      <div class="hdr" style="margin-bottom:14px;">MEMBERSHIP</div>
+      <div class="panel pad">
+        <div class="hint" style="margin-bottom:14px;">
+          Membership is earned, not bought. Register a campaign you backed and your
+          contribution becomes your voting weight.
+        </div>
+        ${eligible.length ? eligible.map(c => `
+          <div class="row" style="padding:9px 0;border-bottom:1px solid var(--track);">
+            <div style="min-width:0;">
+              <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;
+                   white-space:nowrap;">${esc(c.desc)}</div>
+              <div class="mono" style="font-size:10px;color:var(--faint);">
+                ${eth(c.mine)} ETH · ${short(c.addr)}</div>
+            </div>
+            <button data-join="${c.addr}" style="flex:0 0 auto;padding:6px 10px;font-size:10px;"
+              ${S.busy?"disabled":""}>JOIN</button>
+          </div>`).join("")
+        : `<div class="hint">You have no backed campaigns to register yet.</div>`}
+      </div>
+    </div>
+  </div>`;
+}
+
+function pageClaims() {
+  if (!S.pool) return `<div class="empty panel">LOAD CONTRACTS ON THE SETUP PAGE FIRST</div>`;
+  const failed = S.campaigns.filter(c => c.state === 8 && c.mine > 0n);
+  const cards = S.claims.length ? S.claims.map(cl => {
+    const tot = Number(cl.approve) + Number(cl.reject);
+    const fp = tot ? Number(cl.approve)*100/tot : 0;
+    const secs = cl.votingEnds - now();
+    const open = secs > 0 && !cl.resolved;
+    const canVote = open && !cl.voted && S.pool.myWeight > 0n &&
+      S.account && cl.claimant.toLowerCase() !== S.account.toLowerCase();
+    const canResolve = secs <= 0 && !cl.resolved;
+    return `<div class="panel" style="padding:14px;">
+      <div class="row" style="align-items:flex-start;">
+        <div>
+          <div class="mono" style="font-size:10px;color:var(--faint);margin-bottom:5px;">
+            CLAIM #${cl.id} · ${cl.resolved?(cl.approved?"PAID":"BLOCKED"):open?"OBJECTION WINDOW":"AWAITING RESOLVE"}</div>
+          <div style="font-size:12px;">${short(cl.claimant)} vs ${short(cl.campaign)}</div>
+        </div>
+        <div style="text-align:right;">
+          <div class="mono num" style="font-size:20px;">${eth(cl.amount)}</div>
+          <div class="lbl">ETH CLAIMED</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:12px;">
+        <span class="mono" style="font-size:10px;color:var(--ok);flex:0 0 auto;
+              white-space:nowrap;">${Math.round(fp)}% FOR</span>
+        <div style="flex:1;height:6px;background:var(--track);display:flex;">
+          <div style="width:${fp}%;background:var(--ok);"></div>
+          <div style="width:${100-fp}%;background:var(--dim);"></div>
+        </div>
+        <span class="mono" style="font-size:10px;color:var(--dim);flex:0 0 auto;
+              white-space:nowrap;">${Math.round(100-fp)}% OBJ</span>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <span class="mono num" style="font-size:11px;color:${open?"var(--amber)":"var(--faint)"};">
+          ${open?clock(secs)+" TO OBJECT":cl.resolved?"SETTLED":"VOTING CLOSED"}</span>
+        <div style="display:flex;gap:6px;">
+          ${canVote?`<button data-vote="${cl.id}:1" style="padding:5px 10px;font-size:10px;
+            border-color:var(--ok);color:var(--ok);">SUPPORT</button>
+            <button data-vote="${cl.id}:0" style="padding:5px 10px;font-size:10px;">OBJECT</button>`:""}
+          ${canResolve?`<button data-resolve="${cl.id}" style="padding:5px 10px;font-size:10px;
+            border-color:var(--amber);color:var(--amber);">RESOLVE</button>`:""}
+          ${cl.voted?`<span class="mono" style="font-size:10px;color:var(--amber);">YOU VOTED</span>`:""}
+        </div>
+      </div>
+    </div>`;
+  }).join("") : `<div class="empty panel">NO CLAIMS FILED</div>`;
+
+  return `
+  <div class="grid2">
+    <div>
+      <div class="row" style="margin-bottom:14px;">
+        <span class="hdr">CLAIMS DOCKET</span>
+        <span class="mono" style="font-size:10px;color:var(--faint);">${S.claims.length} TOTAL</span>
+      </div>
+      <div class="cards">${cards}</div>
+    </div>
+    <div>
+      <div class="hdr" style="margin-bottom:14px;">FILE A CLAIM</div>
+      <div class="panel pad">
+        <div class="hint" style="margin-bottom:14px;">
+          You can file once per campaign, only if you backed it, only after its delivery
+          deadline passed unconfirmed, and only if you are already a pool member.
+        </div>
+        ${failed.length ? failed.map(c => `
+          <div class="row" style="padding:9px 0;border-bottom:1px solid var(--track);">
+            <div style="min-width:0;">
+              <div style="font-size:12px;overflow:hidden;text-overflow:ellipsis;
+                   white-space:nowrap;">${esc(c.desc)}</div>
+              <div class="mono" style="font-size:10px;color:var(--faint);">
+                LOST ${eth(c.mine)} ETH</div>
+            </div>
+            <button data-file="${c.addr}" style="flex:0 0 auto;padding:6px 10px;font-size:10px;
+              border-color:var(--red);color:var(--red);" ${S.busy?"disabled":""}>FILE</button>
+          </div>`).join("")
+        : `<div class="hint">No campaigns of yours are in DeliveryFailed.</div>`}
+        <div style="margin-top:16px;">
+          <div class="k"><span>REJECT THRESHOLD</span><span>67% OF MEMBER WEIGHT</span></div>
+          <div class="k" style="border:none;"><span>MY WEIGHT</span>
+            <span>${eth(S.pool.myWeight)} ETH</span></div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  renderNav();
+  const v = $("view");
+  v.innerHTML = ({ setup:pageSetup, campaigns:pageCampaigns, campaign:pageCampaign,
+                   pool:pagePool, claims:pageClaims })[S.page]();
+  bind();
+}
+
+/* ─── event binding ────────────────────────────────────────────────── */
+function bind() {
+  const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  const val = id => { const el = $(id); return el ? el.value.trim() : ""; };
+
+  // setup
+  on("btnLoad", async () => {
+    S.mutualAddr = val("inMutual"); S.factoryAddr = val("inFactory");
+    if (!E.isAddress(S.mutualAddr) || !E.isAddress(S.factoryAddr))
+      return toast("BOTH ADDRESSES MUST BE VALID", true);
+    if (!S.provider) await connect(); else await refresh();
+    toast("CONTRACTS LOADED");
+  });
+  on("btnSetFactory", () => send(() => mutual(true).setFactory(S.factoryAddr), "SET FACTORY"));
+
+  // campaigns
+  ["fGoal","fMins","dMins","fDesc"].forEach(id => {
+    const el = $(id); if (!el) return;
+    el.oninput = () => {
+      S.form = { goal:val("fGoal"), fmins:val("fMins"), dmins:val("dMins"), desc:val("fDesc") };
+    };
+  });
+  on("btnCreate", () => {
+    let wei;
+    try { wei = E.parseEther(S.form.goal || "0"); }
+    catch { return toast("INVALID GOAL AMOUNT", true); }
+    if (wei === 0n) return toast("GOAL MUST BE ABOVE ZERO", true);
+    if (Number(S.form.fmins) < 10) return toast("FUNDING WINDOW MINIMUM IS 10 MINUTES", true);
+    const bond = wei * 2000n / 10000n;
+    send(() => factory(true).createCampaign(
+      wei, S.form.fmins, S.form.dmins, S.form.desc || "Untitled",
+      { value: bond }), "CREATE CAMPAIGN + BOND");
+  });
+  document.querySelectorAll("[data-sel]").forEach(el =>
+    el.onclick = () => { S.sel = Number(el.dataset.sel); S.page = "campaign"; render(); });
+
+  // campaign actions
+  const c = S.campaigns[S.sel];
+  if (c) {
+    const inAmt = $("inAmount");
+    if (inAmt) inAmt.oninput = () => S.amount = inAmt.value.trim();
+    on("btnBack", () => {
+      let wei;
+      try { wei = E.parseEther(S.amount || "0"); }
+      catch { return toast("INVALID AMOUNT", true); }
+      if (wei === 0n) return toast("AMOUNT MUST BE ABOVE ZERO", true);
+      send(() => campaign(c.addr, true).donate({ value: wei }), "BACK CAMPAIGN");
+    });
+    on("btnPull",    () => send(() => campaign(c.addr,true).withdrawPledge(),     "WITHDRAW PLEDGE"));
+    on("btnVeto",    () => send(() => campaign(c.addr,true).vetoWithdrawal(),     "VETO RELEASE"));
+    on("btnConfirm", () => send(() => campaign(c.addr,true).confirmDelivery(),    "CONFIRM DELIVERY"));
+    on("btnRefund",  () => send(() => campaign(c.addr,true).claimRefund(),        "CLAIM REFUND"));
+    on("btnRequest", () => send(() => campaign(c.addr,true).requestWithdrawal(),  "REQUEST WITHDRAWAL"));
+    on("btnExecute", () => send(() => campaign(c.addr,true).executeWithdrawal(),  "EXECUTE WITHDRAWAL"));
+    on("btnReclaim", () => send(() => campaign(c.addr,true).reclaimBond(),        "RECLAIM BOND"));
+    on("btnSlash",   () => send(() => campaign(c.addr,true).slashBond(),          "SLASH BOND"));
+  }
+
+  // pool
+  on("btnPayout", () => send(() => mutual(true).withdrawPayout(), "WITHDRAW PAYOUT"));
+  document.querySelectorAll("[data-join]").forEach(el =>
+    el.onclick = () => send(() => mutual(true).joinMutual(el.dataset.join), "JOIN MUTUAL"));
+
+  // claims
+  document.querySelectorAll("[data-file]").forEach(el =>
+    el.onclick = () => send(() => mutual(true).fileClaim(el.dataset.file), "FILE CLAIM"));
+  document.querySelectorAll("[data-vote]").forEach(el =>
+    el.onclick = () => {
+      const [id, yes] = el.dataset.vote.split(":");
+      send(() => mutual(true).voteOnClaim(id, yes === "1"), "VOTE ON CLAIM");
+    });
+  document.querySelectorAll("[data-resolve]").forEach(el =>
+    el.onclick = () => send(() => mutual(true).resolveClaim(el.dataset.resolve), "RESOLVE CLAIM"));
+}
+
+/* ─── ticking countdown (no re-render, avoids input focus loss) ─────── */
+setInterval(() => {
+  const el = $("cdText");
+  if (!el) return;
+  const t = Number(el.dataset.target || 0);
+  if (!t) return;
+  el.textContent = clock(t - now());
+}, 1000);
+
+/* auto-refresh chain data every 12s, but never while a tx is in flight */
+setInterval(() => { if (!S.busy && S.provider) refresh(); }, 12000);
+
+/* ─── boot ─────────────────────────────────────────────────────────── */
+$("walletBtn").onclick = connect;
+$("themeBtn").onclick = () => {
+  const b = document.body;
+  const dark = b.dataset.theme === "dark";
+  b.dataset.theme = dark ? "light" : "dark";
+  $("themeBtn").setAttribute("aria-checked", dark ? "true" : "false");
+};
+render();
+</script>
+</body>
+</html>

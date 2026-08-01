@@ -3,9 +3,16 @@
 import { useState } from "react";
 import { parseEther } from "ethers";
 import { useWallet } from "@/components/WalletProvider";
-import { ConnectHint, Empty, Fill, KeyRow, Panel, Pill } from "@/components/ui";
+import {
+  AddressLink,
+  ConnectHint,
+  Fill,
+  KeyRow,
+  Panel,
+  Pill,
+} from "@/components/ui";
 import { BOND_BPS, FACTORY_ABI, STAGE_COLOR } from "@/lib/contracts";
-import { eth, shortAddr } from "@/lib/format";
+import { eth } from "@/lib/format";
 import type { CampaignData } from "@/lib/useChainData";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
@@ -74,7 +81,25 @@ export default function CampaignsTab({
         </div>
 
         {campaigns.length === 0 ? (
-          <Empty>NO CAMPAIGNS YET — CREATE ONE →</Empty>
+          <Panel>
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
+              Nothing has been funded yet.
+            </div>
+            <div className="hint" style={{ marginBottom: 12 }}>
+              Vetto is crowdfunding where the money does not simply leave once a
+              goal is reached. When a creator asks to withdraw, backers get a
+              window to veto the release — and if enough weight objects, the
+              funds are refunded instead. Every successful release also pays a
+              levy into a mutual pool, which partly compensates backers of
+              campaigns that take the money and never deliver.
+            </div>
+            <div className="hint">
+              To start one, fill in the form alongside and post a bond of 20% of
+              your goal. You get it back on delivery, or if the campaign fails or
+              is vetoed — and lose it to the pool if you take the funds and never
+              deliver. Campaigns run on Sepolia, so it costs only test ETH.
+            </div>
+          </Panel>
         ) : (
           <div className="cards">
             {campaigns.map((c, i) => (
@@ -196,7 +221,7 @@ function CampaignCard({
         className="row mono"
         style={{ fontSize: 10, color: "var(--faint)", marginTop: 7 }}
       >
-        <span>{shortAddr(c.addr)}</span>
+        <AddressLink addr={c.addr} />
         <span>{c.backers} backers</span>
       </div>
     </div>

@@ -37,7 +37,7 @@ declare global {
   }
 }
 
-type Toast = { text: string; error: boolean } | null;
+type Toast = { text: string; error: boolean; hash?: string } | null;
 
 /** Minimal shape of a sent transaction — enough to report and await it. */
 export interface SentTx {
@@ -67,7 +67,7 @@ interface WalletState {
   busy: boolean;
   toast: Toast;
   connect: () => Promise<void>;
-  notify: (text: string, error?: boolean) => void;
+  notify: (text: string, error?: boolean, hash?: string) => void;
   /** Read-only contract handle. Works with or without a wallet. */
   read: (addr: string, abi: string[]) => Contract | null;
   /** Signer-backed handle plus the transaction lifecycle. */
@@ -103,8 +103,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const notify = useCallback((text: string, error = false) => {
-    setToast({ text, error });
+  const notify = useCallback((text: string, error = false, hash?: string) => {
+    setToast({ text, error, hash });
   }, []);
 
   // auto-dismiss
@@ -172,9 +172,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         const signer = await provider.getSigner();
         const c = new Contract(addr, abi, signer) as CallableContract;
         const tx = await build(c);
-        notify(`${label} — MINING ${tx.hash.slice(0, 10)}…`);
+        notify(`${label} — MINING`, false, tx.hash);
         await tx.wait();
-        notify(`${label} — CONFIRMED`);
+        notify(`${label} — CONFIRMED`, false, tx.hash);
         return true;
       } catch (e) {
         notify(errMsg(e), true);

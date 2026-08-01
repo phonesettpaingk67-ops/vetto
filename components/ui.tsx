@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ZeroAddress } from "ethers";
 import { useWallet } from "@/components/WalletProvider";
-import { RIBBON, STAGE_COLOR, type Stage } from "@/lib/contracts";
-import { clock, nowSec } from "@/lib/format";
+import {
+  ETHERSCAN_BASE,
+  RIBBON,
+  STAGE_COLOR,
+  type Stage,
+} from "@/lib/contracts";
+import { clock, localTime, nowSec, shortAddr } from "@/lib/format";
 
 /** True for `ms` after `value` changes. Drives one-shot CSS animations. */
 function useChanged<T>(value: T, ms = 700): boolean {
@@ -29,6 +35,76 @@ function useChanged<T>(value: T, ms = 700): boolean {
  */
 export function Fill({ pct, color }: { pct: number; color: string }) {
   return <div className="fill" style={{ width: `${pct}%`, background: color }} />;
+}
+
+/**
+ * Any address in the UI. stopPropagation keeps it from triggering an
+ * enclosing click target, such as a campaign card.
+ */
+export function AddressLink({
+  addr,
+  full = false,
+  style,
+}: {
+  addr?: string | null;
+  full?: boolean;
+  style?: React.CSSProperties;
+}) {
+  if (!addr || addr === ZeroAddress) return <span>—</span>;
+  return (
+    <a
+      className="exlink"
+      href={`${ETHERSCAN_BASE}/address/${addr}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      style={style}
+    >
+      {full ? addr : shortAddr(addr)}
+    </a>
+  );
+}
+
+export function TxLink({
+  hash,
+  label,
+  style,
+}: {
+  hash: string;
+  label?: string;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <a
+      className="exlink"
+      href={`${ETHERSCAN_BASE}/tx/${hash}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      style={style}
+    >
+      {label ?? `${hash.slice(0, 10)}…`}
+    </a>
+  );
+}
+
+/**
+ * The wall-clock time a deadline lands at. Renders nothing until mounted,
+ * since the server has no way to know the viewer's timezone.
+ */
+export function DeadlineAt({ ts }: { ts: number }) {
+  const [text, setText] = useState<string | null>(null);
+
+  useEffect(() => {
+    setText(ts ? localTime(ts) : null);
+  }, [ts]);
+
+  if (!text) return null;
+  return (
+    <div className="mono" style={{ fontSize: 10, color: "var(--faint)", marginTop: 4 }}>
+      AT {text}
+    </div>
+  );
 }
 
 export function Pill({ stage }: { stage: Stage }) {
@@ -229,10 +305,24 @@ export function StageRibbon({ slot, stage }: { slot: Stage; stage: Stage }) {
   );
 }
 
-export function Toast({ text, error }: { text: string; error: boolean }) {
+export function Toast({
+  text,
+  error,
+  hash,
+}: {
+  text: string;
+  error: boolean;
+  hash?: string;
+}) {
   return (
     <div className={`toast${error ? " err" : ""}`} style={{ display: "block" }}>
       {text}
+      {hash && (
+        <>
+          {" · "}
+          <TxLink hash={hash} label="VIEW TX ↗" />
+        </>
+      )}
     </div>
   );
 }
@@ -265,27 +355,35 @@ export function ThemeToggle() {
   );
 }
 
+/**
+ * `reason` is what the button cannot be pressed for. Callers derive it from
+ * the same checks that produce `enabled`, so the two cannot drift apart.
+ */
 export function ActionButton({
   label,
   enabled,
   color,
+  reason,
   onClick,
 }: {
   label: string;
   enabled: boolean;
   color?: string;
+  reason?: string;
   onClick: () => void;
 }) {
   return (
     <button
       disabled={!enabled}
       onClick={onClick}
+      className="actionbtn"
       style={{
         width: "100%",
         ...(enabled && color ? { borderColor: color, color } : {}),
       }}
     >
-      {label}
+      <span>{label}</span>
+      {!enabled && reason && <span className="btn-reason">{reason}</span>}
     </button>
   );
 }

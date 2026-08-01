@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { WalletProvider, useWallet } from "@/components/WalletProvider";
-import { ThemeToggle, Toast } from "@/components/ui";
+import ActivityFeed from "@/components/ActivityFeed";
+import { AddressLink, Panel, ThemeToggle, Toast } from "@/components/ui";
 import ProtocolTab from "@/components/ProtocolTab";
 import CampaignsTab from "@/components/CampaignsTab";
 import CampaignTab from "@/components/CampaignTab";
@@ -17,6 +18,7 @@ const PAGES = [
   ["campaign", "CAMPAIGN"],
   ["pool", "POOL"],
   ["claims", "CLAIMS"],
+  ["activity", "ACTIVITY"],
 ] as const;
 
 type PageKey = (typeof PAGES)[number][0];
@@ -43,6 +45,15 @@ function App() {
   const openCampaign = (index: number) => {
     setSelected(index);
     setPage("campaign");
+  };
+
+  // the CAMPAIGN tab names whichever campaign is loaded
+  const current = selected !== null ? data.campaigns[selected] : undefined;
+  const navLabel = (key: PageKey, label: string) => {
+    if (key !== "campaign" || !current) return label;
+    const name =
+      current.desc.length > 18 ? `${current.desc.slice(0, 17)}…` : current.desc;
+    return `CAMPAIGN · ${name}`;
   };
 
   return (
@@ -79,7 +90,7 @@ function App() {
               className={page === key ? "on" : ""}
               onClick={() => setPage(key)}
             >
-              {label}
+              {navLabel(key, label)}
             </button>
           ))}
         </div>
@@ -92,6 +103,9 @@ function App() {
           <button onClick={connect} style={{ fontSize: 11, padding: "7px 12px" }}>
             {account ? shortAddr(account) : "CONNECT WALLET"}
           </button>
+          {account && (
+            <AddressLink addr={account} style={{ fontSize: 10 }} />
+          )}
         </div>
       </div>
 
@@ -100,13 +114,34 @@ function App() {
         <div className="tabpanel" key={page}>
           {page === "protocol" && <ProtocolTab data={data} />}
           {page === "campaigns" && <CampaignsTab data={data} onSelect={openCampaign} />}
-          {page === "campaign" && <CampaignTab data={data} selected={selected} />}
+          {page === "campaign" && (
+            <CampaignTab
+              data={data}
+              selected={selected}
+              onBack={() => setPage("campaigns")}
+            />
+          )}
           {page === "pool" && <PoolTab data={data} />}
           {page === "claims" && <ClaimsTab data={data} />}
+          {page === "activity" && (
+            <>
+              <div className="hdr" style={{ marginBottom: 14 }}>
+                PROTOCOL ACTIVITY
+              </div>
+              <Panel>
+                <ActivityFeed
+                  campaignAddrs={data.campaigns.map((c) => c.addr)}
+                  mutualAddr={data.mutualAddr}
+                  limit={60}
+                  showSource
+                />
+              </Panel>
+            </>
+          )}
         </div>
       </div>
 
-      {toast && <Toast text={toast.text} error={toast.error} />}
+      {toast && <Toast text={toast.text} error={toast.error} hash={toast.hash} />}
     </>
   );
 }

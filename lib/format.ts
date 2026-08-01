@@ -26,6 +26,30 @@ export function nowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+/** Compact relative time for the activity feed. */
+export function timeAgo(ts: number): string {
+  const d = Math.max(0, nowSec() - ts);
+  if (d < 60) return `${d}s ago`;
+  if (d < 3600) return `${Math.floor(d / 60)}m ago`;
+  if (d < 86_400) return `${Math.floor(d / 3600)}h ago`;
+  return `${Math.floor(d / 86_400)}d ago`;
+}
+
+/**
+ * A deadline as local wall-clock time. Only ever call this after mount —
+ * the server's locale and timezone would not match the browser's.
+ */
+export function localTime(ts: number): string {
+  const d = new Date(ts * 1000);
+  const sameDay = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    ...(sameDay ? {} : { month: "short", day: "numeric" }),
+  });
+}
+
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const pad = (v: number) => String(v).padStart(2, "0");

@@ -3,10 +3,13 @@
 import { useState } from "react";
 import { parseEther } from "ethers";
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
+import ActivityFeed from "@/components/ActivityFeed";
 import {
   ActionButton,
+  AddressLink,
   ConnectHint,
   Countdown,
+  DeadlineAt,
   Empty,
   Meter,
   Panel,
@@ -14,7 +17,7 @@ import {
   StageRibbon,
 } from "@/components/ui";
 import { CAMPAIGN_ABI, TERMINAL, type Stage } from "@/lib/contracts";
-import { bps, eth, nowSec, shortAddr } from "@/lib/format";
+import { bps, eth, nowSec } from "@/lib/format";
 import type { CampaignData } from "@/lib/useChainData";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
@@ -22,9 +25,11 @@ type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 export default function CampaignTab({
   data,
   selected,
+  onBack,
 }: {
   data: Chain;
   selected: number | null;
+  onBack: () => void;
 }) {
   const { account, busy, notify, send } = useWallet();
   const { campaigns, refresh } = data;
@@ -39,19 +44,70 @@ export default function CampaignTab({
     !!account && c.creator.toLowerCase() === account.toLowerCase();
   const lockPassed = nowSec() >= c.commitmentLock;
 
-  // gating mirrors the contract: a disabled button would revert on-chain.
-  // every branch also needs a signer, which a read-only visitor has not got.
+  /**
+   * Gating mirrors the contract: a disabled button would revert on-chain.
+   * Each action lists its preconditions in order, and the first unmet one is
+   * both the reason shown and the thing that disables the button — so the
+   * explanation can never disagree with the button state.
+   */
   const signed = !!account;
-  const canBack = signed && c.state === 0 && !isCreator;
-  const canPull = c.state === 0 && !lockPassed && c.mine > 0n;
-  const canVeto = c.state === 3 && c.mine > 0n && !c.vetoed;
-  const canConfirm = c.state === 6 && c.mine > 0n && !c.confirmed;
-  const canRefund = (c.state === 1 || c.state === 4) && c.mine > 0n;
-  const canRequest = isCreator && c.state === 2;
-  const canExecute = isCreator && c.state === 5;
-  const canReclaim =
-    isCreator && !c.bondSettled && [7, 1, 4].includes(c.state);
-  const canSlash = signed && !c.bondSettled && c.state === 8;
+  const gate = (...checks: [boolean, string][]): string | undefined => {
+    if (busy) return "transaction pending";
+    for (const [ok, why] of checks) if (!ok) return why;
+    return undefined;
+  };
+
+  const whyBack = gate(
+    [signed, "connect a wallet"],
+    [c.state === 0, "only during funding"],
+    [!isCreator, "creators cannot back"],
+  );
+  const whyPull = gate(
+    [signed, "connect a wallet"],
+    [c.state === 0, "only during funding"],
+    [!lockPassed, "pledge lock closed"],
+    [c.mine > 0n, "you have no pledge"],
+  );
+  const whyVeto = gate(
+    [signed, "connect a wallet"],
+    [c.state === 3, "only during the veto window"],
+    [c.mine > 0n, "backers only"],
+    [!c.vetoed, "you already vetoed"],
+  );
+  const whyConfirm = gate(
+    [signed, "connect a wallet"],
+    [c.state === 6, "only while delivering"],
+    [c.mine > 0n, "backers only"],
+    [!c.confirmed, "you already confirmed"],
+  );
+  const whyRefund = gate(
+    [signed, "connect a wallet"],
+    [c.state === 1 || c.state === 4, "only if failed or vetoed"],
+    [c.mine > 0n, "you have no pledge"],
+  );
+  const whyRequest = gate(
+    [signed, "connect a wallet"],
+    [isCreator, "creator only"],
+    [c.state === 2, "only once funding succeeds"],
+  );
+  const whyExecute = gate(
+    [signed, "connect a wallet"],
+    [isCreator, "creator only"],
+    [c.state === 5, "only after the veto window"],
+  );
+  const whyReclaim = gate(
+    [signed, "connect a wallet"],
+    [isCreator, "creator only"],
+    [!c.bondSettled, "bond already settled"],
+    [[7, 1, 4].includes(c.state), "only once delivered, failed or vetoed"],
+  );
+  const whySlash = gate(
+    [signed, "connect a wallet"],
+    [!c.bondSettled, "bond already settled"],
+    [c.state === 8, "only after delivery fails"],
+  );
+
+  const canVeto = !whyVeto;
 
   const call = async (fn: TxBuilder, label: string) => {
     const ok = await send(fn, c.addr, CAMPAIGN_ABI, label);
@@ -108,6 +164,9 @@ export default function CampaignTab({
   return (
     <>
       <div style={{ marginBottom: 16 }}>
+        <button className="backlink" onClick={onBack} style={{ marginBottom: 10 }}>
+          ← ALL CAMPAIGNS
+        </button>
         <div className="row" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
           <div style={{ minWidth: 0, flex: "1 1 240px" }}>
             <div
@@ -119,7 +178,7 @@ export default function CampaignTab({
                 marginBottom: 6,
               }}
             >
-              CONTRACT {c.addr}
+              CONTRACT <AddressLink addr={c.addr} full />
             </div>
             <div style={{ fontSize: 22, fontWeight: 600, lineHeight: 1.2 }}>
               {c.desc}
@@ -128,7 +187,7 @@ export default function CampaignTab({
               className="mono"
               style={{ fontSize: 11, color: "var(--dim)", marginTop: 6 }}
             >
-              CREATOR {shortAddr(c.creator)}
+              CREATOR <AddressLink addr={c.creator} />
               {isCreator ? " (YOU)" : ""} · {c.backers} BACKERS
             </div>
           </div>
@@ -163,6 +222,7 @@ export default function CampaignTab({
               {cdLabel}
             </div>
             <Countdown target={target} urgent={urgent} />
+            {target > 0 && <DeadlineAt ts={target} />}
           </div>
           <div
             className="mono"
@@ -268,8 +328,8 @@ export default function CampaignTab({
         </div>
 
         <button
-          className={canVeto && !busy ? "vetopulse" : undefined}
-          disabled={!canVeto || busy}
+          className={canVeto ? "vetopulse" : undefined}
+          disabled={!canVeto}
           onClick={() => call((x) => x.vetoWithdrawal(), "VETO RELEASE")}
           style={{
             width: "100%",
@@ -293,9 +353,7 @@ export default function CampaignTab({
           <span className="mono" style={{ fontSize: 11 }}>
             {canVeto
               ? `COMMITS ${eth(c.mine)} ETH OF WEIGHT · IRREVERSIBLE`
-              : c.vetoed
-                ? "YOU ALREADY VETOED"
-                : "ONLY DURING VETO WINDOW"}
+              : whyVeto?.toUpperCase()}
           </span>
         </button>
 
@@ -318,7 +376,8 @@ export default function CampaignTab({
             <div style={{ flex: "1 1 0", minWidth: 0 }}>
               <ActionButton
                 label="BACK CAMPAIGN"
-                enabled={canBack && !busy}
+                enabled={!whyBack}
+                reason={whyBack}
                 color="var(--ok)"
                 onClick={back}
               />
@@ -327,49 +386,63 @@ export default function CampaignTab({
 
           <ActionButton
             label="WITHDRAW MY PLEDGE"
-            enabled={canPull && !busy}
+            enabled={!whyPull}
+            reason={whyPull}
             color="var(--amber)"
             onClick={() => call((x) => x.withdrawPledge(), "WITHDRAW PLEDGE")}
           />
           <ActionButton
             label="CONFIRM DELIVERY"
-            enabled={canConfirm && !busy}
+            enabled={!whyConfirm}
+            reason={whyConfirm}
             color="var(--cyan)"
             onClick={() => call((x) => x.confirmDelivery(), "CONFIRM DELIVERY")}
           />
           <ActionButton
             label="CLAIM REFUND"
-            enabled={canRefund && !busy}
+            enabled={!whyRefund}
+            reason={whyRefund}
             color="var(--ink2)"
             onClick={() => call((x) => x.claimRefund(), "CLAIM REFUND")}
           />
           <ActionButton
             label="REQUEST WITHDRAWAL"
-            enabled={canRequest && !busy}
+            enabled={!whyRequest}
+            reason={whyRequest}
             color="var(--amber)"
             onClick={() => call((x) => x.requestWithdrawal(), "REQUEST WITHDRAWAL")}
           />
           <ActionButton
             label="EXECUTE WITHDRAWAL (96/3/1)"
-            enabled={canExecute && !busy}
+            enabled={!whyExecute}
+            reason={whyExecute}
             color="var(--ok)"
             onClick={() => call((x) => x.executeWithdrawal(), "EXECUTE WITHDRAWAL")}
           />
           <ActionButton
             label="RECLAIM MY BOND"
-            enabled={canReclaim && !busy}
+            enabled={!whyReclaim}
+            reason={whyReclaim}
             color="var(--ok)"
             onClick={() => call((x) => x.reclaimBond(), "RECLAIM BOND")}
           />
           <ActionButton
             label="SLASH BOND INTO POOL"
-            enabled={canSlash && !busy}
+            enabled={!whySlash}
+            reason={whySlash}
             color="var(--red)"
             onClick={() => call((x) => x.slashBond(), "SLASH BOND")}
           />
         </div>
 
         <ConnectHint verb="back, veto or confirm" />
+      </Panel>
+
+      <div className="hdr" style={{ margin: "20px 0 12px" }}>
+        CAMPAIGN ACTIVITY
+      </div>
+      <Panel>
+        <ActivityFeed campaignAddrs={[c.addr]} limit={30} />
       </Panel>
     </>
   );

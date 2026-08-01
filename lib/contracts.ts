@@ -56,6 +56,18 @@ export const CAMPAIGN_ABI = [
   "function confirmDelivery()",
   "function reclaimBond()",
   "function slashBond()",
+  // events — required for the activity feed to decode logs
+  "event DonationReceived(address indexed backer, uint256 amount, uint256 newTotal)",
+  "event PledgeWithdrawn(address indexed backer, uint256 amount, uint256 newTotal)",
+  "event RefundClaimed(address indexed backer, uint256 amount)",
+  "event WithdrawalRequested(uint256 requestedAt, uint256 vetoEndsAt)",
+  "event VetoCast(address indexed backer, uint256 weight, uint256 totalVetoWeight)",
+  "event WithdrawalVetoed(uint256 vetoWeight)",
+  "event FundsReleased(uint256 toCreator, uint256 toMutual, uint256 toPlatform)",
+  "event DeliveryConfirmed(address indexed backer, uint256 weight, uint256 totalWeight)",
+  "event CampaignDelivered(uint256 confirmedWeight)",
+  "event BondReclaimed(address indexed creator, uint256 amount)",
+  "event BondSlashed(uint256 amount)",
 ];
 
 export const MUTUAL_ABI = [
@@ -80,7 +92,33 @@ export const MUTUAL_ABI = [
   "function voteOnClaim(uint256,bool)",
   "function resolveClaim(uint256)",
   "function withdrawPayout()",
+  // events — required for the activity feed to decode logs
+  "event LevyReceived(address indexed campaign, uint256 amount, uint256 newPool)",
+  "event MemberJoined(address indexed member, address indexed campaign, uint256 weight)",
+  "event ClaimFiled(uint256 indexed claimId, address indexed claimant, address indexed campaign, uint256 amount)",
+  "event VoteCast(uint256 indexed claimId, address indexed voter, bool approve, uint256 weight)",
+  "event ClaimResolved(uint256 indexed claimId, bool approved, uint256 amount)",
+  "event PayoutWithdrawn(address indexed member, uint256 amount)",
 ];
+
+/**
+ * Endpoints for eth_getLogs, tried in order.
+ *
+ * These are deliberately separate from FALLBACK_RPC: publicnode classifies
+ * every eth_getLogs call as an archive request and answers 403 regardless of
+ * how narrow the range is, while still serving eth_call perfectly well. So
+ * the app reads state from one endpoint and history from another.
+ */
+export const LOG_RPCS = [
+  "https://sepolia.gateway.tenderly.co",
+  "https://sepolia.drpc.org",
+];
+
+/**
+ * How far back the feed looks. Endpoints cap the span they will scan and do
+ * not advertise it, so each is tried widest-first until one is accepted.
+ */
+export const LOG_LOOKBACKS = [500_000, 100_000, 10_000, 2_000];
 
 /** Lifecycle states, index-matched to the contract's State enum. */
 export const STAGES = [

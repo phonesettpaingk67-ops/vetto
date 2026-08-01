@@ -1,9 +1,9 @@
 "use client";
 
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
-import { ConnectHint, Empty, KeyRow, Panel } from "@/components/ui";
+import { AddressLink, ConnectHint, Empty, KeyRow, Panel } from "@/components/ui";
 import { MUTUAL_ABI } from "@/lib/contracts";
-import { eth, shortAddr } from "@/lib/format";
+import { eth } from "@/lib/format";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
@@ -92,7 +92,7 @@ export default function PoolTab({ data }: { data: Chain }) {
                 color: "var(--ok)",
               }}
             >
-              WITHDRAW {eth(pool.pending)} ETH PAYOUT
+              {busy ? "TRANSACTION PENDING" : `WITHDRAW ${eth(pool.pending)} ETH PAYOUT`}
             </button>
           )}
         </Panel>
@@ -139,7 +139,7 @@ export default function PoolTab({ data }: { data: Chain }) {
                     {c.desc}
                   </div>
                   <div className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
-                    {eth(c.mine)} ETH · {shortAddr(c.addr)}
+                    {eth(c.mine)} ETH · <AddressLink addr={c.addr} />
                   </div>
                 </div>
                 <button
@@ -147,7 +147,7 @@ export default function PoolTab({ data }: { data: Chain }) {
                   disabled={busy}
                   style={{ flex: "0 0 auto", padding: "6px 10px", fontSize: 10 }}
                 >
-                  JOIN
+                  {busy ? "PENDING" : "JOIN"}
                 </button>
               </div>
             ))

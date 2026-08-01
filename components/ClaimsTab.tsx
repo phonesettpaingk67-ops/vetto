@@ -1,9 +1,16 @@
 "use client";
 
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
-import { ConnectHint, Empty, KeyRow, Panel } from "@/components/ui";
+import {
+  AddressLink,
+  ConnectHint,
+  DeadlineAt,
+  Empty,
+  KeyRow,
+  Panel,
+} from "@/components/ui";
 import { MUTUAL_ABI } from "@/lib/contracts";
-import { clock, eth, nowSec, shortAddr } from "@/lib/format";
+import { clock, eth, nowSec } from "@/lib/format";
 import type { ClaimData } from "@/lib/useChainData";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
@@ -107,7 +114,7 @@ export default function ClaimsTab({ data }: { data: Chain }) {
                     color: "var(--red)",
                   }}
                 >
-                  FILE
+                  {busy ? "PENDING" : "FILE"}
                 </button>
               </div>
             ))
@@ -167,8 +174,8 @@ function ClaimCard({
                 ? "OBJECTION WINDOW"
                 : "AWAITING RESOLVE"}
           </div>
-          <div style={{ fontSize: 12 }}>
-            {shortAddr(cl.claimant)} vs {shortAddr(cl.campaign)}
+          <div className="mono" style={{ fontSize: 11 }}>
+            <AddressLink addr={cl.claimant} /> vs <AddressLink addr={cl.campaign} />
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
@@ -201,17 +208,20 @@ function ClaimCard({
         </span>
       </div>
 
-      <div className="row" style={{ marginTop: 10 }}>
-        <span
-          className="mono num"
-          style={{ fontSize: 11, color: open ? "var(--amber)" : "var(--faint)" }}
-        >
-          {open
-            ? `${clock(secs)} TO OBJECT`
-            : cl.resolved
-              ? "SETTLED"
-              : "VOTING CLOSED"}
-        </span>
+      <div className="row" style={{ marginTop: 10, alignItems: "flex-start" }}>
+        <div>
+          <span
+            className="mono num"
+            style={{ fontSize: 11, color: open ? "var(--amber)" : "var(--faint)" }}
+          >
+            {open
+              ? `${clock(secs)} TO OBJECT`
+              : cl.resolved
+                ? "SETTLED"
+                : "VOTING CLOSED"}
+          </span>
+          {open && <DeadlineAt ts={cl.votingEnds} />}
+        </div>
         <div style={{ display: "flex", gap: 6 }}>
           {canVote && (
             <>

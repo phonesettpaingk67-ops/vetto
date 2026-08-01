@@ -1,7 +1,7 @@
 "use client";
 
-import { KeyRow, Panel } from "@/components/ui";
-import { ETHERSCAN_BASE, PROTOCOL_CONSTANTS } from "@/lib/contracts";
+import { AddressLink, KeyRow, Panel } from "@/components/ui";
+import { PROTOCOL_CONSTANTS } from "@/lib/contracts";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
@@ -59,14 +59,9 @@ function AddressRow({ label, addr }: { label: string; addr: string }) {
       <div className="lbl" style={{ marginBottom: 5 }}>
         {label}
       </div>
-      <a
-        className="mono addr exlink"
-        href={`${ETHERSCAN_BASE}/address/${addr}`}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {addr}
-      </a>
+      <span className="mono addr">
+        <AddressLink addr={addr} full />
+      </span>
     </div>
   );
 }

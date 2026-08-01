@@ -1,0 +1,141 @@
+export const MUTUAL_ADDRESS = "0x757A3e38C44537ae4bF973184b3432b1ec72079b";
+export const FACTORY_ADDRESS = "0xb0fB28Ea53a567048b4A369b00426E4918f2adD9";
+
+export const SEPOLIA_CHAIN_ID = 11155111;
+
+export const CHAIN_NAMES: Record<number, string> = {
+  1: "MAINNET",
+  11155111: "SEPOLIA",
+  1337: "LOCAL",
+  31337: "LOCAL",
+};
+
+export const FACTORY_ABI = [
+  "function campaignCount() view returns (uint256)",
+  "function getCampaigns(uint256,uint256) view returns (address[])",
+  "function isCampaign(address) view returns (bool)",
+  "function mutual() view returns (address)",
+  "function platformTreasury() view returns (address)",
+  "function requiredBond(uint256) view returns (uint256)",
+  "function createCampaign(uint256,uint256,uint256,string) payable returns (address)",
+  "event CampaignCreated(address indexed campaign, address indexed creator, uint256 goal, uint256 fundingDeadline)",
+];
+
+export const CAMPAIGN_ABI = [
+  "function state() view returns (uint8)",
+  "function creator() view returns (address)",
+  "function description() view returns (string)",
+  "function goal() view returns (uint256)",
+  "function totalRaised() view returns (uint256)",
+  "function donations(address) view returns (uint256)",
+  "function fundingDeadline() view returns (uint256)",
+  "function commitmentLock() view returns (uint256)",
+  "function deliveryDeadline() view returns (uint256)",
+  "function vetoEndsAt() view returns (uint256)",
+  "function progressBps() view returns (uint256)",
+  "function vetoBps() view returns (uint256)",
+  "function confirmationBps() view returns (uint256)",
+  "function backerCount() view returns (uint256)",
+  "function hasVetoed(address) view returns (bool)",
+  "function hasConfirmed(address) view returns (bool)",
+  "function fundsReleased() view returns (bool)",
+  "function vetoed() view returns (bool)",
+  "function bond() view returns (uint256)",
+  "function bondSettled() view returns (bool)",
+  "function donate() payable",
+  "function withdrawPledge()",
+  "function claimRefund()",
+  "function requestWithdrawal()",
+  "function vetoWithdrawal()",
+  "function executeWithdrawal()",
+  "function confirmDelivery()",
+  "function reclaimBond()",
+  "function slashBond()",
+];
+
+export const MUTUAL_ABI = [
+  "function owner() view returns (address)",
+  "function factory() view returns (address)",
+  "function poolBalance() view returns (uint256)",
+  "function maxClaimNow() view returns (uint256)",
+  "function campaignRemaining(address) view returns (uint256)",
+  "function campaignPaidOut(address) view returns (uint256)",
+  "function totalMemberWeight() view returns (uint256)",
+  "function totalPaidOut() view returns (uint256)",
+  "function memberWeight(address) view returns (uint256)",
+  "function pendingPayout(address) view returns (uint256)",
+  "function registered(address,address) view returns (bool)",
+  "function hasClaimed(address,address) view returns (bool)",
+  "function hasVoted(uint256,address) view returns (bool)",
+  "function claimCount() view returns (uint256)",
+  "function getClaim(uint256) view returns (address,address,uint256,uint256,uint256,uint256,bool,bool)",
+  "function setFactory(address)",
+  "function joinMutual(address)",
+  "function fileClaim(address) returns (uint256)",
+  "function voteOnClaim(uint256,bool)",
+  "function resolveClaim(uint256)",
+  "function withdrawPayout()",
+];
+
+/** Lifecycle states, index-matched to the contract's State enum. */
+export const STAGES = [
+  "Funding",
+  "Failed",
+  "PendingRelease",
+  "VetoWindow",
+  "Vetoed",
+  "ReadyToRelease",
+  "Delivering",
+  "Delivered",
+  "DeliveryFailed",
+] as const;
+
+export type Stage = (typeof STAGES)[number];
+
+/** The happy path, drawn as the ribbon. Terminal states substitute in. */
+export const RIBBON: Stage[] = [
+  "Funding",
+  "PendingRelease",
+  "VetoWindow",
+  "ReadyToRelease",
+  "Delivering",
+  "Delivered",
+];
+
+/** Which ribbon slot a terminal state occupies. */
+export const TERMINAL: Partial<Record<Stage, Stage>> = {
+  Failed: "Funding",
+  Vetoed: "VetoWindow",
+  DeliveryFailed: "Delivering",
+};
+
+export const STAGE_COLOR: Record<Stage, string> = {
+  Funding: "var(--cyan)",
+  Failed: "var(--dim)",
+  PendingRelease: "var(--amber)",
+  VetoWindow: "var(--amber)",
+  Vetoed: "var(--dim)",
+  ReadyToRelease: "var(--ok)",
+  Delivering: "var(--cyan)",
+  Delivered: "var(--ok)",
+  DeliveryFailed: "var(--dim)",
+};
+
+/** Mirrors the contract constants. Shown on the Setup tab. */
+export const PROTOCOL_CONSTANTS: [string, string][] = [
+  ["MUTUAL LEVY", "3.00%"],
+  ["PLATFORM FEE", "1.00%"],
+  ["CREATOR SHARE", "96.00%"],
+  ["CREATOR BOND", "20% OF GOAL"],
+  ["VETO THRESHOLD", "33.00%"],
+  ["CONFIRM THRESHOLD", "50.00%"],
+  ["MAX CLAIM / CLAIMANT", "20% OF POOL"],
+  ["MAX CLAIM / CAMPAIGN", "30% OF POOL"],
+  ["REJECT THRESHOLD", "67% OF WEIGHT"],
+  ["VETO PERIOD", "5 MINUTES"],
+  ["CLAIM VOTING", "5 MINUTES"],
+];
+
+export const BOND_BPS = 2000n;
+export const VETO_THRESHOLD_BPS = 3300;
+export const CONFIRM_THRESHOLD_BPS = 5000;

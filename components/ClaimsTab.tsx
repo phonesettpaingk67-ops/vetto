@@ -1,0 +1,242 @@
+"use client";
+
+import { useWallet, type TxBuilder } from "@/components/WalletProvider";
+import { Empty, KeyRow, Panel } from "@/components/ui";
+import { MUTUAL_ABI } from "@/lib/contracts";
+import { clock, eth, nowSec, shortAddr } from "@/lib/format";
+import type { ClaimData } from "@/lib/useChainData";
+
+type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
+
+export default function ClaimsTab({ data }: { data: Chain }) {
+  const { account, busy, send } = useWallet();
+  const { pool, claims, campaigns, mutualAddr, refresh } = data;
+
+  if (!pool) return <Empty>LOAD CONTRACTS ON THE SETUP PAGE FIRST</Empty>;
+
+  // only campaigns you backed that reached DeliveryFailed can be claimed against
+  const failed = campaigns.filter((c) => c.state === 8 && c.mine > 0n);
+
+  const act = async (fn: TxBuilder, label: string) => {
+    const ok = await send(fn, mutualAddr, MUTUAL_ABI, label);
+    if (ok) await refresh();
+  };
+
+  return (
+    <div className="grid2">
+      <div>
+        <div className="row" style={{ marginBottom: 14 }}>
+          <span className="hdr">CLAIMS DOCKET</span>
+          <span className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+            {claims.length} TOTAL
+          </span>
+        </div>
+
+        {claims.length === 0 ? (
+          <Empty>NO CLAIMS FILED</Empty>
+        ) : (
+          <div className="cards">
+            {claims.map((cl) => (
+              <ClaimCard
+                key={cl.id}
+                cl={cl}
+                account={account}
+                myWeight={pool.myWeight}
+                busy={busy}
+                onVote={(approve) =>
+                  act((m) => m.voteOnClaim(cl.id, approve), "VOTE ON CLAIM")
+                }
+                onResolve={() =>
+                  act((m) => m.resolveClaim(cl.id), "RESOLVE CLAIM")
+                }
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="hdr" style={{ marginBottom: 14 }}>
+          FILE A CLAIM
+        </div>
+        <Panel>
+          <div className="hint" style={{ marginBottom: 14 }}>
+            You can file once per campaign, only if you backed it, only after its
+            delivery deadline passed unconfirmed, and only if you are already a
+            pool member.
+          </div>
+
+          {failed.length === 0 ? (
+            <div className="hint">
+              No campaigns of yours are in DeliveryFailed.
+            </div>
+          ) : (
+            failed.map((c) => (
+              <div
+                key={c.addr}
+                className="row"
+                style={{ padding: "9px 0", borderBottom: "1px solid var(--track)" }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {c.desc}
+                  </div>
+                  <div className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
+                    LOST {eth(c.mine)} ETH
+                  </div>
+                </div>
+                <button
+                  onClick={() => act((m) => m.fileClaim(c.addr), "FILE CLAIM")}
+                  disabled={busy}
+                  style={{
+                    flex: "0 0 auto",
+                    padding: "6px 10px",
+                    fontSize: 10,
+                    borderColor: "var(--red)",
+                    color: "var(--red)",
+                  }}
+                >
+                  FILE
+                </button>
+              </div>
+            ))
+          )}
+
+          <div style={{ marginTop: 16 }}>
+            <KeyRow label="REJECT THRESHOLD" value="67% OF MEMBER WEIGHT" />
+            <KeyRow label="MY WEIGHT" value={`${eth(pool.myWeight)} ETH`} last />
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function ClaimCard({
+  cl,
+  account,
+  myWeight,
+  busy,
+  onVote,
+  onResolve,
+}: {
+  cl: ClaimData;
+  account: string | null;
+  myWeight: bigint;
+  busy: boolean;
+  onVote: (approve: boolean) => void;
+  onResolve: () => void;
+}) {
+  const total = Number(cl.approve) + Number(cl.reject);
+  const forPct = total ? (Number(cl.approve) * 100) / total : 0;
+  const secs = cl.votingEnds - nowSec();
+  const open = secs > 0 && !cl.resolved;
+  const canVote =
+    open &&
+    !cl.voted &&
+    myWeight > 0n &&
+    !!account &&
+    cl.claimant.toLowerCase() !== account.toLowerCase();
+  const canResolve = secs <= 0 && !cl.resolved;
+
+  return (
+    <div className="panel" style={{ padding: 14 }}>
+      <div className="row" style={{ alignItems: "flex-start" }}>
+        <div>
+          <div className="mono" style={{ fontSize: 10, color: "var(--faint)", marginBottom: 5 }}>
+            CLAIM #{cl.id} ·{" "}
+            {cl.resolved
+              ? cl.approved
+                ? "PAID"
+                : "BLOCKED"
+              : open
+                ? "OBJECTION WINDOW"
+                : "AWAITING RESOLVE"}
+          </div>
+          <div style={{ fontSize: 12 }}>
+            {shortAddr(cl.claimant)} vs {shortAddr(cl.campaign)}
+          </div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div className="mono num" style={{ fontSize: 20 }}>
+            {eth(cl.amount)}
+          </div>
+          <div className="lbl">ETH CLAIMED</div>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+        <span
+          className="mono"
+          style={{ fontSize: 10, color: "var(--ok)", flex: "0 0 auto", whiteSpace: "nowrap" }}
+        >
+          {Math.round(forPct)}% FOR
+        </span>
+        <div style={{ flex: 1, height: 6, background: "var(--track)", display: "flex" }}>
+          <div style={{ width: `${forPct}%`, background: "var(--ok)" }} />
+          <div style={{ width: `${100 - forPct}%`, background: "var(--dim)" }} />
+        </div>
+        <span
+          className="mono"
+          style={{ fontSize: 10, color: "var(--dim)", flex: "0 0 auto", whiteSpace: "nowrap" }}
+        >
+          {Math.round(100 - forPct)}% OBJ
+        </span>
+      </div>
+
+      <div className="row" style={{ marginTop: 10 }}>
+        <span
+          className="mono num"
+          style={{ fontSize: 11, color: open ? "var(--amber)" : "var(--faint)" }}
+        >
+          {open
+            ? `${clock(secs)} TO OBJECT`
+            : cl.resolved
+              ? "SETTLED"
+              : "VOTING CLOSED"}
+        </span>
+        <div style={{ display: "flex", gap: 6 }}>
+          {canVote && (
+            <>
+              <button
+                onClick={() => onVote(true)}
+                disabled={busy}
+                style={{ padding: "5px 10px", fontSize: 10, borderColor: "var(--ok)", color: "var(--ok)" }}
+              >
+                SUPPORT
+              </button>
+              <button
+                onClick={() => onVote(false)}
+                disabled={busy}
+                style={{ padding: "5px 10px", fontSize: 10 }}
+              >
+                OBJECT
+              </button>
+            </>
+          )}
+          {canResolve && (
+            <button
+              onClick={onResolve}
+              disabled={busy}
+              style={{ padding: "5px 10px", fontSize: 10, borderColor: "var(--amber)", color: "var(--amber)" }}
+            >
+              RESOLVE
+            </button>
+          )}
+          {cl.voted && (
+            <span className="mono" style={{ fontSize: 10, color: "var(--amber)" }}>
+              YOU VOTED
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

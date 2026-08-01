@@ -18,7 +18,7 @@ type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
 export default function ClaimsTab({ data }: { data: Chain }) {
   const { account, busy, send } = useWallet();
-  const { pool, claims, campaigns, mutualAddr, refresh, loading } = data;
+  const { pool, claims, campaigns, mutualAddr, refresh, loading, remaining } = data;
 
   if (!pool) {
     return <Empty>{loading ? "READING CLAIMS FROM SEPOLIA…" : "CLAIMS UNAVAILABLE"}</Empty>;
@@ -101,9 +101,11 @@ export default function ClaimsTab({ data }: { data: Chain }) {
                   >
                     {c.desc}
                   </div>
-                  <div className="mono" style={{ fontSize: 10, color: "var(--faint)" }}>
-                    LOST {eth(c.mine)} ETH
-                  </div>
+                  <Recoverable
+                    lost={c.mine}
+                    maxClaim={pool.maxClaim}
+                    campaignLeft={remaining[c.addr]}
+                  />
                 </div>
                 <button
                   onClick={() => act((m) => m.fileClaim(c.addr), "FILE CLAIM")}
@@ -133,6 +135,37 @@ export default function ClaimsTab({ data }: { data: Chain }) {
     </div>
   );
 }
+
+/**
+ * What filing would actually pay. fileClaim() takes the smallest of the loss,
+ * the per-claimant cap and what is left of the campaign's allowance, so the
+ * shortfall is worth seeing before the wallet opens rather than after.
+ */
+function Recoverable({
+  lost,
+  maxClaim,
+  campaignLeft,
+}: {
+  lost: bigint;
+  maxClaim: bigint;
+  campaignLeft?: bigint;
+}) {
+  const limit = campaignLeft === undefined ? maxClaim : min(maxClaim, campaignLeft);
+  const payable = min(lost, limit);
+  const short = payable < lost;
+
+  return (
+    <div
+      className="mono"
+      style={{ fontSize: 10, color: short ? "var(--amber)" : "var(--faint)", lineHeight: 1.6 }}
+    >
+      YOU LOST {eth(lost)} ETH
+      {short ? ` · MAXIMUM RECOVERABLE ${eth(payable)} ETH` : " · RECOVERABLE IN FULL"}
+    </div>
+  );
+}
+
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
 
 function ClaimCard({
   cl,

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui";
 import { BOND_BPS, FACTORY_ABI, STAGE_COLOR } from "@/lib/contracts";
 import { eth } from "@/lib/format";
-import type { CampaignData } from "@/lib/useChainData";
+import type { CampaignSummary } from "@/lib/useChainData";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
@@ -22,7 +22,7 @@ export default function CampaignsTab({
   onSelect,
 }: {
   data: Chain;
-  onSelect: (index: number) => void;
+  onSelect: (addr: string) => void;
 }) {
   const { account, busy, notify, send } = useWallet();
   const { campaigns, factoryAddr, refresh } = data;
@@ -107,7 +107,7 @@ export default function CampaignsTab({
                 key={c.addr}
                 c={c}
                 index={i}
-                onClick={() => onSelect(i)}
+                onClick={() => onSelect(c.addr)}
               />
             ))}
           </div>
@@ -180,7 +180,7 @@ function CampaignCard({
   index,
   onClick,
 }: {
-  c: CampaignData;
+  c: CampaignSummary;
   index: number;
   onClick: () => void;
 }) {

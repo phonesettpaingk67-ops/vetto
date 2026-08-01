@@ -49,16 +49,22 @@ export default function PoolTab({ data }: { data: Chain }) {
             className="mstack"
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 1fr",
+              gridTemplateColumns: "repeat(3, minmax(0,1fr))",
               gap: 1,
               background: "var(--line)",
               border: "1px solid var(--line)",
             }}
           >
             <div style={{ background: "var(--bg)", padding: "10px 12px" }}>
-              <div className="lbl">MAX SINGLE PAYOUT</div>
+              <div className="lbl">CAP PER CLAIMANT (20%)</div>
               <div className="mono num" style={{ fontSize: 14, marginTop: 4 }}>
                 {eth(pool.maxClaim)} ETH
+              </div>
+            </div>
+            <div style={{ background: "var(--bg)", padding: "10px 12px" }}>
+              <div className="lbl">CAP PER CAMPAIGN (30%)</div>
+              <div className="mono num" style={{ fontSize: 14, marginTop: 4 }}>
+                {eth(pool.campaignCap)} ETH
               </div>
             </div>
             <div style={{ background: "var(--bg)", padding: "10px 12px" }}>

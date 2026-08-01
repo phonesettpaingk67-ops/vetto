@@ -204,18 +204,33 @@ export function Meter({
 export function Countdown({
   target,
   urgent,
+  onExpire,
 }: {
   target: number;
   urgent?: boolean;
+  /** Fired once, the moment this countdown reaches zero. */
+  onExpire?: () => void;
 }) {
   const [left, setLeft] = useState<number | null>(null);
+
+  // held in a ref so a changing callback identity cannot restart the timer
+  const expireRef = useRef(onExpire);
+  expireRef.current = onExpire;
 
   useEffect(() => {
     if (!target) {
       setLeft(null);
       return;
     }
-    const tick = () => setLeft(Math.max(0, target - nowSec()));
+    let fired = false;
+    const tick = () => {
+      const remaining = Math.max(0, target - nowSec());
+      setLeft(remaining);
+      if (remaining === 0 && !fired) {
+        fired = true;
+        expireRef.current?.();
+      }
+    };
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
@@ -324,6 +339,66 @@ export function Toast({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Freshness marker plus a manual refresh, so it is visible that the page is
+ * live rather than a snapshot. Ticks on its own clock; the age is derived
+ * from the last successful load, not from render time.
+ */
+export function UpdatedAgo({
+  at,
+  loading,
+  stale,
+  onRefresh,
+}: {
+  at: number | null;
+  loading: boolean;
+  stale: boolean;
+  onRefresh: () => void;
+}) {
+  const [, bump] = useState(0);
+
+  useEffect(() => {
+    const t = setInterval(() => bump((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const label = stale
+    ? "RECONNECTING"
+    : loading
+      ? "UPDATING"
+      : at === null
+        ? "LOADING"
+        : `UPDATED ${Math.max(0, Math.round((Date.now() - at) / 1000))}s AGO`;
+
+  return (
+    <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <span
+        className="mono"
+        style={{
+          fontSize: 9,
+          letterSpacing: "0.12em",
+          color: stale ? "var(--amber)" : "var(--faint)",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {label}
+      </span>
+      <button
+        className="refreshbtn"
+        onClick={onRefresh}
+        disabled={loading}
+        aria-label="Refresh chain data now"
+        title="Refresh now"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-.6 4" />
+          <path d="M20 4v7h-7" />
+        </svg>
+      </button>
+    </span>
   );
 }
 

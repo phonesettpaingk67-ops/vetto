@@ -90,11 +90,26 @@
               font-size:10px; letter-spacing:0.14em; color:var(--dim); cursor:pointer; }
   .backlink:hover { background:none; color:var(--amber); }
 
-  /* disabled buttons explain themselves on a second line */
+  /* disabled buttons explain themselves on a second line, and cross-fade
+     as a state change enables or disables them */
   .actionbtn { display:flex; flex-direction:column; align-items:center;
-               justify-content:center; gap:3px; text-align:center; }
+               justify-content:center; gap:3px; text-align:center;
+               transition:color .35s ease, border-color .35s ease,
+                          background-color .35s ease, opacity .35s ease; }
+  .actionbtn:disabled { opacity:.72; }
   .btn-reason { font-family:'IBM Plex Mono',monospace; font-size:9px;
-                letter-spacing:0.08em; color:var(--off); text-transform:uppercase; }
+                letter-spacing:0.08em; color:var(--off); text-transform:uppercase;
+                animation:reasonIn .35s ease-out; }
+  @keyframes reasonIn { from { opacity:0; } to { opacity:1; } }
+
+  .refreshbtn { display:flex; align-items:center; justify-content:center;
+                padding:0; width:22px; height:22px; flex:0 0 auto;
+                border:1px solid var(--line); background:transparent; }
+  .refreshbtn svg { width:12px; height:12px; fill:none; stroke:var(--dim);
+                    stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .refreshbtn:hover:not(:disabled) svg { stroke:var(--amber); }
+  .refreshbtn:disabled svg { stroke:var(--off); animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
 
   /* activity feed */
   .feedrow { display:grid; grid-template-columns:170px minmax(0,1fr) auto;

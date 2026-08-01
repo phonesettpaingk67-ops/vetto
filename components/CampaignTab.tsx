@@ -18,28 +18,25 @@ import {
 } from "@/components/ui";
 import { CAMPAIGN_ABI, TERMINAL, type Stage } from "@/lib/contracts";
 import { bps, eth, nowSec } from "@/lib/format";
-import type { CampaignData } from "@/lib/useChainData";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
 export default function CampaignTab({
   data,
-  selected,
   onBack,
 }: {
   data: Chain;
-  selected: number | null;
   onBack: () => void;
 }) {
   const { account, busy, notify, send } = useWallet();
-  const { campaigns, refresh } = data;
+  const { detail, refresh, watchExpiry } = data;
   const [amount, setAmount] = useState("0.006");
 
-  if (selected === null || !campaigns[selected]) {
+  if (!detail) {
     return <Empty>NO CAMPAIGN SELECTED — PICK ONE FROM CAMPAIGNS</Empty>;
   }
 
-  const c = campaigns[selected];
+  const c = detail;
   const isCreator =
     !!account && c.creator.toLowerCase() === account.toLowerCase();
   const lockPassed = nowSec() >= c.commitmentLock;
@@ -138,23 +135,43 @@ export default function CampaignTab({
   // which ribbon slot is lit, and what the countdown is counting toward
   const slot: Stage = TERMINAL[c.stage] ?? c.stage;
 
+  /**
+   * Three shapes here, not one. A campaign is either counting toward a
+   * deadline, waiting on the creator to act — where nothing expires and a
+   * timer would be a lie — or finished.
+   */
   let target = 0;
   let cdLabel = "SETTLED";
+  let waitingText: string | null = "NOTHING FURTHER TO DO";
   let next = "—";
   let onExpiry = "terminal state";
+
   if (c.state === 0) {
     target = c.fundingDeadline;
     cdLabel = "FUNDING CLOSES IN";
+    waitingText = null;
     next = "PendingRelease / Failed";
     onExpiry = "goal check";
+  } else if (c.state === 2) {
+    cdLabel = "AWAITING CREATOR REQUEST";
+    waitingText = "NO TIMER — THE CREATOR MUST ASK TO WITHDRAW";
+    next = "VetoWindow";
+    onExpiry = "creator opens the veto window";
   } else if (c.state === 3) {
     target = c.vetoEndsAt;
     cdLabel = "VETO WINDOW CLOSES IN";
+    waitingText = null;
     next = "ReadyToRelease";
     onExpiry = "release unlocks";
+  } else if (c.state === 5) {
+    cdLabel = "AWAITING CREATOR EXECUTION";
+    waitingText = "NO TIMER — THE CREATOR MUST TAKE THE FUNDS";
+    next = "Delivering";
+    onExpiry = "delivery period starts";
   } else if (c.state === 6) {
     target = c.deliveryDeadline;
     cdLabel = "DELIVERY DEADLINE IN";
+    waitingText = null;
     next = "DeliveryFailed";
     onExpiry = "claims open";
   }
@@ -221,8 +238,19 @@ export default function CampaignTab({
             >
               {cdLabel}
             </div>
-            <Countdown target={target} urgent={urgent} />
-            {target > 0 && <DeadlineAt ts={target} />}
+            {waitingText ? (
+              <div
+                className="mono"
+                style={{ fontSize: 13, color: "var(--ink2)", lineHeight: 1.5 }}
+              >
+                {waitingText}
+              </div>
+            ) : (
+              <>
+                <Countdown target={target} urgent={urgent} onExpire={watchExpiry} />
+                <DeadlineAt ts={target} />
+              </>
+            )}
           </div>
           <div
             className="mono"

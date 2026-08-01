@@ -3,8 +3,16 @@ export const FACTORY_ADDRESS = "0xb0fB28Ea53a567048b4A369b00426E4918f2adD9";
 
 export const SEPOLIA_CHAIN_ID = 11155111;
 
-/** Read-only endpoint. Lets the app show chain state before a wallet exists. */
-export const FALLBACK_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
+/**
+ * Read endpoints, tried in order and rotated on failure. All reads go through
+ * these rather than through the wallet, so a connected MetaMask never sits in
+ * the hot path and rate limiting on one host does not take the page down.
+ */
+export const READ_RPCS = [
+  "https://ethereum-sepolia-rpc.publicnode.com",
+  "https://rpc.sepolia.org",
+  "https://sepolia.drpc.org",
+];
 
 export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
 
@@ -180,6 +188,9 @@ export const PROTOCOL_CONSTANTS: [string, string][] = [
 ];
 
 export const BOND_BPS = 2000n;
+/** Caps on what the mutual will pay: per claimant, and per campaign overall. */
+export const MAX_CLAIM_BPS = 2000;
+export const MAX_CAMPAIGN_BPS = 3000;
 export const VETO_THRESHOLD_BPS = 3300;
 export const CONFIRM_THRESHOLD_BPS = 5000;
 /** Rejection is measured against total member weight, not against votes cast. */

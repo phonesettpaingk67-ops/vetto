@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { WalletProvider, useWallet } from "@/components/WalletProvider";
 import ActivityFeed from "@/components/ActivityFeed";
-import { AddressLink, Panel, ThemeToggle, Toast } from "@/components/ui";
+import {
+  AddressLink,
+  Panel,
+  ThemeToggle,
+  Toast,
+  UpdatedAgo,
+} from "@/components/ui";
 import ProtocolTab from "@/components/ProtocolTab";
 import CampaignsTab from "@/components/CampaignsTab";
 import CampaignTab from "@/components/CampaignTab";
@@ -33,22 +39,25 @@ export default function Page() {
 
 function App() {
   const { account, networkLabel, toast, connect, busy } = useWallet();
-  const data = useChainData();
   const [page, setPage] = useState<PageKey>("protocol");
-  const [selected, setSelected] = useState<number | null>(null);
+  // selection is by address, so full detail is fetched for this one campaign
+  const [selected, setSelected] = useState<string | null>(null);
+  const data = useChainData(selected);
 
   // CSS holds the interface still while a transaction is in flight
   useEffect(() => {
     document.body.dataset.busy = busy ? "true" : "false";
   }, [busy]);
 
-  const openCampaign = (index: number) => {
-    setSelected(index);
+  const openCampaign = (addr: string) => {
+    setSelected(addr);
     setPage("campaign");
   };
 
   // the CAMPAIGN tab names whichever campaign is loaded
-  const current = selected !== null ? data.campaigns[selected] : undefined;
+  const current = selected
+    ? data.campaigns.find((c) => c.addr.toLowerCase() === selected.toLowerCase())
+    : undefined;
   const navLabel = (key: PageKey, label: string) => {
     if (key !== "campaign" || !current) return label;
     const name =
@@ -96,6 +105,12 @@ function App() {
         </div>
 
         <div className="tb-right">
+          <UpdatedAgo
+            at={data.lastUpdated}
+            loading={data.loading}
+            stale={data.rpcDown}
+            onRefresh={() => void data.refresh()}
+          />
           <span className="mono" id="netLabel" style={{ fontSize: 10, color: "var(--dim)" }}>
             {networkLabel}
           </span>
@@ -115,11 +130,7 @@ function App() {
           {page === "protocol" && <ProtocolTab data={data} />}
           {page === "campaigns" && <CampaignsTab data={data} onSelect={openCampaign} />}
           {page === "campaign" && (
-            <CampaignTab
-              data={data}
-              selected={selected}
-              onBack={() => setPage("campaigns")}
-            />
+            <CampaignTab data={data} onBack={() => setPage("campaigns")} />
           )}
           {page === "pool" && <PoolTab data={data} />}
           {page === "claims" && <ClaimsTab data={data} />}

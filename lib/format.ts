@@ -1,4 +1,4 @@
-import { formatEther } from "ethers";
+import { formatEther, Interface } from "ethers";
 
 /** Wei to a trimmed ETH string. Everything from the contract is a BigInt. */
 export function eth(wei: bigint | undefined | null): string {
@@ -60,13 +60,38 @@ export function clock(seconds: number): string {
  * Turn a revert into something readable. Custom errors arrive as a selector,
  * which ethers decodes to the error name when the ABI is known.
  */
-export function errMsg(e: unknown): string {
-  const err = e as {
+/** Pull revert data out of wherever the provider chose to hang it. */
+function revertData(err: Record<string, unknown>): string | null {
+  const candidates = [
+    err?.data,
+    (err?.info as { error?: { data?: unknown } })?.error?.data,
+    (err?.error as { data?: unknown })?.data,
+    ((err?.error as { data?: { data?: unknown } })?.data)?.data,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.startsWith("0x") && c.length >= 10) return c;
+  }
+  return null;
+}
+
+/**
+ * Turn a revert into something readable. The contracts use custom errors,
+ * which arrive as a four-byte selector; ethers decodes it to a name when it
+ * recognises the ABI, and when it does not we decode it here rather than
+ * showing the caller "unknown custom error".
+ */
+export function errMsg(e: unknown, abi?: string[]): string {
+  const err = e as Record<string, unknown> & {
     reason?: string;
     shortMessage?: string;
     info?: { error?: { message?: string } };
     message?: string;
+    revert?: { name?: string };
   };
+
+  // ethers already decoded it
+  if (err?.revert?.name) return `REVERTED: ${err.revert.name}`;
+
   const raw =
     err?.reason ??
     err?.shortMessage ??
@@ -74,8 +99,23 @@ export function errMsg(e: unknown): string {
     err?.message ??
     String(e);
 
+  if (/user rejected|denied/i.test(raw)) return "CANCELLED IN WALLET";
+
   const named = raw.match(/([A-Z][A-Za-z]+)\(\)/);
   if (named) return `REVERTED: ${named[1]}`;
-  if (/user rejected|denied/i.test(raw)) return "CANCELLED IN WALLET";
+
+  // decode the selector ourselves against the ABI of the contract called
+  if (abi) {
+    const data = revertData(err);
+    if (data) {
+      try {
+        const parsed = new Interface(abi).parseError(data);
+        if (parsed) return `REVERTED: ${parsed.name}`;
+      } catch {
+        /* fall through to the raw message */
+      }
+    }
+  }
+
   return raw.slice(0, 140).toUpperCase();
 }

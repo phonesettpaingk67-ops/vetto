@@ -6,6 +6,7 @@ import {
   ConnectHint,
   DeadlineAt,
   Empty,
+  Fill,
   KeyRow,
   Panel,
 } from "@/components/ui";
@@ -161,14 +162,46 @@ function ClaimCard({
    */
   const objBps =
     totalWeight > 0n ? Number((cl.reject * 10_000n) / totalWeight) : 0;
-  const objColor =
-    objBps >= REJECT_THRESHOLD_BPS
-      ? "var(--red)"
-      : objBps >= 5000
-        ? "var(--amber)"
-        : "var(--dim)";
+  const objPct = objBps / 100;
+  const threshold = REJECT_THRESHOLD_BPS / 100;
+  const blocked = objBps >= REJECT_THRESHOLD_BPS;
+  const objColor = blocked
+    ? "var(--red)"
+    : objBps >= 5000
+      ? "var(--amber)"
+      : "var(--dim)";
+
+  const meterCaption = blocked
+    ? "THRESHOLD MET — CLAIM BLOCKED"
+    : `${(threshold - objPct).toFixed(1)}% MORE OF TOTAL WEIGHT WOULD BLOCK IT`;
+
+  // the split among voters is a footnote, not the thing that decides anything
+  const votesCaption =
+    total === 0
+      ? "NO VOTES CAST YET"
+      : `VOTES CAST · ${Math.round(forPct)}% FOR · ${Math.round(100 - forPct)}% OBJECT`;
+
+  // reads as the reason for the status in the header, so it does not repeat it
+  const outcome = !cl.resolved
+    ? null
+    : cl.approved
+      ? "OBJECTION STAYED UNDER THE THRESHOLD"
+      : blocked
+        ? "OBJECTION REACHED THE THRESHOLD"
+        : "THE CAMPAIGN CAP LEFT NOTHING TO PAY";
+
   const secs = cl.votingEnds - nowSec();
   const open = secs > 0 && !cl.resolved;
+
+  const status = cl.resolved
+    ? cl.approved
+      ? "PAID"
+      : blocked
+        ? "BLOCKED"
+        : "NOT PAID"
+    : open
+      ? "OBJECTION WINDOW"
+      : "AWAITING RESOLVE";
   const canVote =
     open &&
     !cl.voted &&
@@ -183,14 +216,7 @@ function ClaimCard({
       <div className="row" style={{ alignItems: "flex-start" }}>
         <div>
           <div className="mono" style={{ fontSize: 10, color: "var(--faint)", marginBottom: 5 }}>
-            CLAIM #{cl.id} ·{" "}
-            {cl.resolved
-              ? cl.approved
-                ? "PAID"
-                : "BLOCKED"
-              : open
-                ? "OBJECTION WINDOW"
-                : "AWAITING RESOLVE"}
+            CLAIM #{cl.id} · {status}
           </div>
           <div className="mono" style={{ fontSize: 11 }}>
             <AddressLink addr={cl.claimant} /> vs <AddressLink addr={cl.campaign} />
@@ -204,50 +230,50 @@ function ClaimCard({
         </div>
       </div>
 
-      <div className="lbl" style={{ marginTop: 12, marginBottom: 5 }}>
-        SPLIT OF VOTES CAST
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span
-          className="mono"
-          style={{ fontSize: 10, color: "var(--ok)", flex: "0 0 auto", whiteSpace: "nowrap" }}
-        >
-          {Math.round(forPct)}% FOR
+      {/*
+        The meter shows the only quantity that decides the claim: objection
+        weight against total member weight, marked at the threshold. The
+        split among voters sits underneath as a footnote, because a lone
+        objection is 100% of votes cast while being nowhere near blocking.
+      */}
+      <div className="row" style={{ marginTop: 14, marginBottom: 7 }}>
+        <span className="lbl" style={{ color: objColor }}>
+          OBJECTION WEIGHT
         </span>
-        <div style={{ flex: 1, height: 6, background: "var(--track)", display: "flex" }}>
-          <div className="voteseg" style={{ width: `${forPct}%`, background: "var(--ok)" }} />
-          <div
-            className="voteseg"
-            style={{ width: `${100 - forPct}%`, background: "var(--dim)" }}
-          />
+        <span className="mono" style={{ fontSize: 11, color: objColor }}>
+          {objPct.toFixed(1)}% / {threshold}%
+        </span>
+      </div>
+      <div className="track">
+        <Fill pct={Math.min(100, objPct)} color={objColor} />
+        <div
+          className="mark"
+          style={{ left: `${threshold}%`, background: objColor, color: objColor }}
+        />
+      </div>
+      {/* only worth saying while the outcome is still in play */}
+      {!cl.resolved && (
+        <div className="mono" style={{ fontSize: 10, color: "var(--dim)", marginTop: 7 }}>
+          {meterCaption}
         </div>
-        <span
-          className="mono"
-          style={{ fontSize: 10, color: "var(--dim)", flex: "0 0 auto", whiteSpace: "nowrap" }}
-        >
-          {Math.round(100 - forPct)}% OBJ
-        </span>
-      </div>
-
-      <div
-        className="mono"
-        style={{ fontSize: 10, marginTop: 7, color: objColor, lineHeight: 1.5 }}
-      >
-        OBJECTION {Math.round(objBps / 100)}% OF TOTAL WEIGHT ·{" "}
-        {REJECT_THRESHOLD_BPS / 100}% TO BLOCK
+      )}
+      <div className="mono" style={{ fontSize: 10, color: "var(--faint)", marginTop: 4 }}>
+        {votesCaption}
       </div>
 
       <div className="row" style={{ marginTop: 10, alignItems: "flex-start" }}>
         <div>
           <span
             className="mono num"
-            style={{ fontSize: 11, color: open ? "var(--amber)" : "var(--faint)" }}
+            style={{
+              fontSize: 11,
+              color: open ? "var(--amber)" : "var(--faint)",
+              lineHeight: 1.5,
+            }}
           >
             {open
               ? `${clock(secs)} TO OBJECT`
-              : cl.resolved
-                ? "SETTLED"
-                : "VOTING CLOSED"}
+              : (outcome ?? "VOTING CLOSED — AWAITING RESOLVE")}
           </span>
           {open && <DeadlineAt ts={cl.votingEnds} />}
         </div>

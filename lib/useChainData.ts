@@ -64,10 +64,12 @@ export interface ClaimData {
 const REFRESH_MS = 12_000;
 
 export function useChainData() {
-  const { provider, account, read, busy, notify } = useWallet();
+  const { reader, account, read, busy, notify } = useWallet();
 
-  const [mutualAddr, setMutualAddr] = useState(MUTUAL_ADDRESS);
-  const [factoryAddr, setFactoryAddr] = useState(FACTORY_ADDRESS);
+  // fixed now that the addresses are deployed and the wiring UI is gone
+  const mutualAddr = MUTUAL_ADDRESS;
+  const factoryAddr = FACTORY_ADDRESS;
+
   const [campaigns, setCampaigns] = useState<CampaignData[]>([]);
   const [pool, setPool] = useState<PoolData | null>(null);
   const [claims, setClaims] = useState<ClaimData[]>([]);
@@ -197,7 +199,7 @@ export function useChainData() {
   }, [read, mutualAddr, account]);
 
   const refresh = useCallback(async () => {
-    if (!provider) return;
+    if (!reader) return;
     setLoading(true);
     try {
       await Promise.all([loadCampaigns(), loadPool(), loadClaims()]);
@@ -206,31 +208,30 @@ export function useChainData() {
     } finally {
       setLoading(false);
     }
-  }, [provider, loadCampaigns, loadPool, loadClaims, notify]);
+  }, [reader, loadCampaigns, loadPool, loadClaims, notify]);
 
-  // initial load once a provider exists
+  // first paint loads through the public endpoint; reruns when a wallet
+  // connects, which is what fills in the account-specific fields
   useEffect(() => {
-    if (provider) void refresh();
-  }, [provider, refresh]);
+    if (reader) void refresh();
+  }, [reader, refresh]);
 
   // poll, but never while a transaction is in flight
   useEffect(() => {
-    if (!provider) return;
+    if (!reader) return;
     const t = setInterval(() => {
       if (!busyRef.current) void refresh();
     }, REFRESH_MS);
     return () => clearInterval(t);
-  }, [provider, refresh]);
+  }, [reader, refresh]);
 
   const factoryWired = !!pool && pool.factory !== ZeroAddress;
-  const isOwner =
-    !!pool && !!account && pool.owner.toLowerCase() === account.toLowerCase();
 
   return {
-    mutualAddr, setMutualAddr,
-    factoryAddr, setFactoryAddr,
+    mutualAddr,
+    factoryAddr,
     campaigns, pool, claims,
     loading, refresh,
-    factoryWired, isOwner,
+    factoryWired,
   };
 }

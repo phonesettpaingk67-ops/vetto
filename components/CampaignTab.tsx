@@ -5,6 +5,7 @@ import { parseEther } from "ethers";
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
 import {
   ActionButton,
+  ConnectHint,
   Countdown,
   Empty,
   Meter,
@@ -38,8 +39,10 @@ export default function CampaignTab({
     !!account && c.creator.toLowerCase() === account.toLowerCase();
   const lockPassed = nowSec() >= c.commitmentLock;
 
-  // gating mirrors the contract: a disabled button would revert on-chain
-  const canBack = c.state === 0 && !isCreator;
+  // gating mirrors the contract: a disabled button would revert on-chain.
+  // every branch also needs a signer, which a read-only visitor has not got.
+  const signed = !!account;
+  const canBack = signed && c.state === 0 && !isCreator;
   const canPull = c.state === 0 && !lockPassed && c.mine > 0n;
   const canVeto = c.state === 3 && c.mine > 0n && !c.vetoed;
   const canConfirm = c.state === 6 && c.mine > 0n && !c.confirmed;
@@ -48,7 +51,7 @@ export default function CampaignTab({
   const canExecute = isCreator && c.state === 5;
   const canReclaim =
     isCreator && !c.bondSettled && [7, 1, 4].includes(c.state);
-  const canSlash = !c.bondSettled && c.state === 8;
+  const canSlash = signed && !c.bondSettled && c.state === 8;
 
   const call = async (fn: TxBuilder, label: string) => {
     const ok = await send(fn, c.addr, CAMPAIGN_ABI, label);
@@ -365,6 +368,8 @@ export default function CampaignTab({
             onClick={() => call((x) => x.slashBond(), "SLASH BOND")}
           />
         </div>
+
+        <ConnectHint verb="back, veto or confirm" />
       </Panel>
     </>
   );

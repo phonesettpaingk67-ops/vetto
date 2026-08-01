@@ -9,12 +9,19 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { BrowserProvider, Contract, type Eip1193Provider } from "ethers";
+import {
+  BrowserProvider,
+  Contract,
+  JsonRpcProvider,
+  type Eip1193Provider,
+} from "ethers";
 import {
   CAMPAIGN_ABI,
   CHAIN_NAMES,
   FACTORY_ABI,
+  FALLBACK_RPC,
   MUTUAL_ABI,
+  SEPOLIA_CHAIN_ID,
 } from "@/lib/contracts";
 import { errMsg } from "@/lib/format";
 
@@ -53,11 +60,15 @@ interface WalletState {
   chainId: number | null;
   networkLabel: string;
   provider: BrowserProvider | null;
+  /** Public Sepolia endpoint, available before any wallet connects. */
+  fallback: JsonRpcProvider | null;
+  /** Whatever can currently serve reads — the wallet if present, else the fallback. */
+  reader: BrowserProvider | JsonRpcProvider | null;
   busy: boolean;
   toast: Toast;
   connect: () => Promise<void>;
   notify: (text: string, error?: boolean) => void;
-  /** Read-only contract handle. */
+  /** Read-only contract handle. Works with or without a wallet. */
   read: (addr: string, abi: string[]) => Contract | null;
   /** Signer-backed handle plus the transaction lifecycle. */
   send: (build: TxBuilder, addr: string, abi: string[], label: string) => Promise<boolean>;
@@ -75,8 +86,22 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
   const [provider, setProvider] = useState<BrowserProvider | null>(null);
+  const [fallback, setFallback] = useState<JsonRpcProvider | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<Toast>(null);
+
+  /**
+   * Built on mount rather than at module scope so it never runs during SSR.
+   * `staticNetwork` skips the chain-id probe on every call — the endpoint is
+   * Sepolia by definition, and it halves the requests each refresh makes.
+   */
+  useEffect(() => {
+    setFallback(
+      new JsonRpcProvider(FALLBACK_RPC, SEPOLIA_CHAIN_ID, {
+        staticNetwork: true,
+      }),
+    );
+  }, []);
 
   const notify = useCallback((text: string, error = false) => {
     setToast({ text, error });
@@ -123,12 +148,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // the wallet when connected, otherwise the public endpoint
+  const reader = provider ?? fallback;
+
   const read = useCallback(
     (addr: string, abi: string[]) => {
-      if (!provider || !addr) return null;
-      return new Contract(addr, abi, provider);
+      if (!reader || !addr) return null;
+      return new Contract(addr, abi, reader);
     },
-    [provider],
+    [reader],
   );
 
   const send = useCallback(
@@ -164,8 +192,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       chainId,
       networkLabel: chainId
         ? (CHAIN_NAMES[chainId] ?? `CHAIN ${chainId}`)
-        : "NOT CONNECTED",
+        : fallback
+          ? "SEPOLIA (READ-ONLY)"
+          : "NOT CONNECTED",
       provider,
+      fallback,
+      reader,
       busy,
       toast,
       connect,
@@ -173,7 +205,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       read,
       send,
     }),
-    [account, chainId, provider, busy, toast, connect, notify, read, send],
+    [
+      account, chainId, provider, fallback, reader,
+      busy, toast, connect, notify, read, send,
+    ],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

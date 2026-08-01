@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useWallet } from "@/components/WalletProvider";
 import { RIBBON, STAGE_COLOR, type Stage } from "@/lib/contracts";
 import { clock, nowSec } from "@/lib/format";
 
@@ -22,20 +23,12 @@ function useChanged<T>(value: T, ms = 700): boolean {
 
 /**
  * A meter fill that animates to its width instead of snapping there.
- * Starts at zero and grows on mount, since a CSS transition alone will not
- * fire on the first paint.
+ * The grow-on-mount is the `growFill` keyframe rather than a JS-driven
+ * width, because requestAnimationFrame never fires in a hidden tab and
+ * would leave the bar stranded at zero until the tab was focused.
  */
 export function Fill({ pct, color }: { pct: number; color: string }) {
-  const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setWidth(pct));
-    return () => cancelAnimationFrame(id);
-  }, [pct]);
-
-  return (
-    <div className="fill" style={{ width: `${width}%`, background: color }} />
-  );
+  return <div className="fill" style={{ width: `${pct}%`, background: color }} />;
 }
 
 export function Pill({ stage }: { stage: Stage }) {
@@ -299,4 +292,23 @@ export function ActionButton({
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty panel">{children}</div>;
+}
+
+/**
+ * Shown wherever a write action lives, while no wallet is connected.
+ * Reading the chain needs nothing; acting on it needs a signer.
+ */
+export function ConnectHint({ verb = "act" }: { verb?: string }) {
+  const { account, connect } = useWallet();
+  if (account) return null;
+
+  return (
+    <div className="hint" style={{ marginTop: 10 }}>
+      Viewing Sepolia read-only.{" "}
+      <button type="button" className="linkbtn" onClick={connect}>
+        Connect a wallet
+      </button>{" "}
+      to {verb}.
+    </div>
+  );
 }

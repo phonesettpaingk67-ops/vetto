@@ -3,6 +3,11 @@ export const FACTORY_ADDRESS = "0xb0fB28Ea53a567048b4A369b00426E4918f2adD9";
 
 export const SEPOLIA_CHAIN_ID = 11155111;
 
+/** Read-only endpoint. Lets the app show chain state before a wallet exists. */
+export const FALLBACK_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
+
+export const ETHERSCAN_BASE = "https://sepolia.etherscan.io";
+
 export const CHAIN_NAMES: Record<number, string> = {
   1: "MAINNET",
   11155111: "SEPOLIA",

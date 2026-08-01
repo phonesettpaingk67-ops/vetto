@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { parseEther } from "ethers";
 import { useWallet } from "@/components/WalletProvider";
-import { Empty, Fill, KeyRow, Panel, Pill } from "@/components/ui";
+import { ConnectHint, Empty, Fill, KeyRow, Panel, Pill } from "@/components/ui";
 import { BOND_BPS, FACTORY_ABI, STAGE_COLOR } from "@/lib/contracts";
 import { eth, shortAddr } from "@/lib/format";
 import type { CampaignData } from "@/lib/useChainData";
@@ -17,7 +17,7 @@ export default function CampaignsTab({
   data: Chain;
   onSelect: (index: number) => void;
 }) {
-  const { busy, notify, send } = useWallet();
+  const { account, busy, notify, send } = useWallet();
   const { campaigns, factoryAddr, refresh } = data;
 
   const [goal, setGoal] = useState("0.01");
@@ -131,7 +131,7 @@ export default function CampaignsTab({
 
           <button
             onClick={create}
-            disabled={busy}
+            disabled={busy || !account}
             style={{ width: "100%", marginTop: 12 }}
           >
             CREATE CAMPAIGN + POST BOND
@@ -142,6 +142,8 @@ export default function CampaignsTab({
             confirmed, or if the campaign fails or is vetoed. It is slashed into
             the mutual pool if you take the funds and delivery is never confirmed.
           </div>
+
+          <ConnectHint verb="start a campaign" />
         </Panel>
       </div>
     </div>

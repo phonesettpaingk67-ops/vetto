@@ -1,7 +1,7 @@
 "use client";
 
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
-import { Empty, KeyRow, Panel } from "@/components/ui";
+import { ConnectHint, Empty, KeyRow, Panel } from "@/components/ui";
 import { MUTUAL_ABI } from "@/lib/contracts";
 import { clock, eth, nowSec, shortAddr } from "@/lib/format";
 import type { ClaimData } from "@/lib/useChainData";
@@ -10,9 +10,11 @@ type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
 export default function ClaimsTab({ data }: { data: Chain }) {
   const { account, busy, send } = useWallet();
-  const { pool, claims, campaigns, mutualAddr, refresh } = data;
+  const { pool, claims, campaigns, mutualAddr, refresh, loading } = data;
 
-  if (!pool) return <Empty>LOAD CONTRACTS ON THE SETUP PAGE FIRST</Empty>;
+  if (!pool) {
+    return <Empty>{loading ? "READING CLAIMS FROM SEPOLIA…" : "CLAIMS UNAVAILABLE"}</Empty>;
+  }
 
   // only campaigns you backed that reached DeliveryFailed can be claimed against
   const failed = campaigns.filter((c) => c.state === 8 && c.mine > 0n);
@@ -68,7 +70,9 @@ export default function ClaimsTab({ data }: { data: Chain }) {
 
           {failed.length === 0 ? (
             <div className="hint">
-              No campaigns of yours are in DeliveryFailed.
+              {account
+                ? "No campaigns of yours are in DeliveryFailed."
+                : "Claimable campaigns are per-backer, so they show once a wallet is connected."}
             </div>
           ) : (
             failed.map((c) => (
@@ -113,6 +117,8 @@ export default function ClaimsTab({ data }: { data: Chain }) {
             <KeyRow label="REJECT THRESHOLD" value="67% OF MEMBER WEIGHT" />
             <KeyRow label="MY WEIGHT" value={`${eth(pool.myWeight)} ETH`} last />
           </div>
+
+          <ConnectHint verb="file or vote on a claim" />
         </Panel>
       </div>
     </div>
@@ -144,7 +150,8 @@ function ClaimCard({
     myWeight > 0n &&
     !!account &&
     cl.claimant.toLowerCase() !== account.toLowerCase();
-  const canResolve = secs <= 0 && !cl.resolved;
+  // resolving is permissionless on-chain, but still needs a signer
+  const canResolve = secs <= 0 && !cl.resolved && !!account;
 
   return (
     <div className="panel" style={{ padding: 14 }}>

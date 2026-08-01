@@ -1,7 +1,7 @@
 "use client";
 
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
-import { Empty, KeyRow, Panel } from "@/components/ui";
+import { ConnectHint, Empty, KeyRow, Panel } from "@/components/ui";
 import { MUTUAL_ABI } from "@/lib/contracts";
 import { eth, shortAddr } from "@/lib/format";
 
@@ -9,9 +9,11 @@ type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
 
 export default function PoolTab({ data }: { data: Chain }) {
   const { account, busy, send } = useWallet();
-  const { pool, campaigns, mutualAddr, refresh } = data;
+  const { pool, campaigns, mutualAddr, refresh, loading } = data;
 
-  if (!pool) return <Empty>LOAD CONTRACTS ON THE SETUP PAGE FIRST</Empty>;
+  if (!pool) {
+    return <Empty>{loading ? "READING POOL FROM SEPOLIA…" : "POOL UNAVAILABLE"}</Empty>;
+  }
 
   const myShare = Number(pool.totalWeight)
     ? (Number(pool.myWeight) * 100) / Number(pool.totalWeight)
@@ -113,7 +115,11 @@ export default function PoolTab({ data }: { data: Chain }) {
           </div>
 
           {eligible.length === 0 ? (
-            <div className="hint">You have no backed campaigns to register yet.</div>
+            <div className="hint">
+              {account
+                ? "You have no backed campaigns to register yet."
+                : "Membership is per-backer, so it shows once a wallet is connected."}
+            </div>
           ) : (
             eligible.map((c) => (
               <div
@@ -146,6 +152,8 @@ export default function PoolTab({ data }: { data: Chain }) {
               </div>
             ))
           )}
+
+          <ConnectHint verb="join the mutual" />
         </Panel>
       </div>
     </div>

@@ -1,8 +1,42 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { STAGE_COLOR, type Stage } from "@/lib/contracts";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { RIBBON, STAGE_COLOR, type Stage } from "@/lib/contracts";
 import { clock, nowSec } from "@/lib/format";
+
+/** True for `ms` after `value` changes. Drives one-shot CSS animations. */
+function useChanged<T>(value: T, ms = 700): boolean {
+  const [changed, setChanged] = useState(false);
+  const prev = useRef(value);
+
+  useEffect(() => {
+    if (prev.current === value) return;
+    prev.current = value;
+    setChanged(true);
+    const t = setTimeout(() => setChanged(false), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+
+  return changed;
+}
+
+/**
+ * A meter fill that animates to its width instead of snapping there.
+ * Starts at zero and grows on mount, since a CSS transition alone will not
+ * fire on the first paint.
+ */
+export function Fill({ pct, color }: { pct: number; color: string }) {
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setWidth(pct));
+    return () => cancelAnimationFrame(id);
+  }, [pct]);
+
+  return (
+    <div className="fill" style={{ width: `${width}%`, background: color }} />
+  );
+}
 
 export function Pill({ stage }: { stage: Stage }) {
   const c = STAGE_COLOR[stage] ?? "var(--dim)";
@@ -79,9 +113,12 @@ export function Meter({
         </span>
       </div>
       <div className="track" style={{ marginBottom: 9 }}>
-        <div className="fill" style={{ width: `${pct}%`, background: fillColor }} />
+        <Fill pct={pct} color={fillColor} />
         {markAt !== undefined && (
-          <div className="mark" style={{ left: `${markAt}%`, background: fillColor }} />
+          <div
+            className={`mark${pct >= markAt ? " hit" : ""}`}
+            style={{ left: `${markAt}%`, background: fillColor, color: fillColor }}
+          />
         )}
       </div>
       <div className="mono" style={{ fontSize: 11, color: "var(--dim)" }}>
@@ -102,22 +139,99 @@ export function Countdown({
   target: number;
   urgent?: boolean;
 }) {
-  const [text, setText] = useState<string | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
 
   useEffect(() => {
     if (!target) {
-      setText("—");
+      setLeft(null);
       return;
     }
-    const tick = () => setText(clock(target - nowSec()));
+    const tick = () => setLeft(Math.max(0, target - nowSec()));
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, [target]);
 
+  if (left === null) {
+    return (
+      <div className="cd" style={{ color: urgent ? "var(--amber)" : "var(--ink)" }}>
+        —
+      </div>
+    );
+  }
+
+  // the last minute goes amber whether or not the caller called it urgent
+  const nearly = left > 0 && left <= 60;
+  const text = clock(left);
+
   return (
-    <div className="cd" style={{ color: urgent ? "var(--amber)" : "var(--ink)" }}>
-      {text ?? "—"}
+    <div
+      className="cd"
+      style={{ color: urgent || nearly ? "var(--amber)" : "var(--ink)" }}
+    >
+      {text.slice(0, 6)}
+      {/* remounting on each tick replays the flash */}
+      <span key={left} className="cd-sec">
+        {text.slice(6)}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The lifecycle ribbon. Terminal states substitute into the slot they
+ * replace, so the lit slot moves forward as the campaign progresses.
+ */
+export function StageRibbon({ slot, stage }: { slot: Stage; stage: Stage }) {
+  const moved = useChanged(slot);
+
+  return (
+    <div className="ribbon">
+      {RIBBON.map((base, i) => {
+        const on = base === slot;
+        const name = on ? stage : base;
+        const col = STAGE_COLOR[name];
+        return (
+          <div
+            key={base}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              flex: "1 1 0",
+              minWidth: 0,
+            }}
+          >
+            <div
+              className={`stage${on ? " on" : ""}${on && moved ? " arrive" : ""}`}
+              style={
+                on
+                  ? { borderColor: col, background: "var(--sel)", color: col }
+                  : undefined
+              }
+            >
+              <span className="dot" style={on ? { background: col } : undefined} />
+              <span
+                className="mono"
+                style={{
+                  fontSize: 10,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  color: on ? col : "var(--faint)",
+                }}
+              >
+                {name}
+              </span>
+            </div>
+            {i < RIBBON.length - 1 && (
+              <span className="mono" style={{ fontSize: 12, color: "var(--faint)" }}>
+                →
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

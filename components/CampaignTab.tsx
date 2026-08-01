@@ -10,14 +10,9 @@ import {
   Meter,
   Panel,
   Pill,
+  StageRibbon,
 } from "@/components/ui";
-import {
-  CAMPAIGN_ABI,
-  RIBBON,
-  STAGE_COLOR,
-  TERMINAL,
-  type Stage,
-} from "@/lib/contracts";
+import { CAMPAIGN_ABI, TERMINAL, type Stage } from "@/lib/contracts";
 import { bps, eth, nowSec, shortAddr } from "@/lib/format";
 import type { CampaignData } from "@/lib/useChainData";
 
@@ -139,43 +134,7 @@ export default function CampaignTab({
       </div>
 
       <Panel pad={false} style={{ marginBottom: 16 }}>
-        <div className="ribbon">
-          {RIBBON.map((base, i) => {
-            const on = base === slot;
-            const name = on ? c.stage : base;
-            const col = STAGE_COLOR[name];
-            return (
-              <div
-                key={base}
-                style={{ display: "flex", alignItems: "center", gap: 4, flex: "1 1 0", minWidth: 0 }}
-              >
-                <div
-                  className="stage"
-                  style={on ? { borderColor: col, background: "var(--sel)" } : undefined}
-                >
-                  <span className="dot" style={on ? { background: col } : undefined} />
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: 10,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      color: on ? col : "var(--faint)",
-                    }}
-                  >
-                    {name}
-                  </span>
-                </div>
-                {i < RIBBON.length - 1 && (
-                  <span className="mono" style={{ fontSize: 12, color: "var(--faint)" }}>
-                    →
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <StageRibbon slot={slot} stage={c.stage} />
 
         <div
           className="cdrow"
@@ -306,6 +265,7 @@ export default function CampaignTab({
         </div>
 
         <button
+          className={canVeto && !busy ? "vetopulse" : undefined}
           disabled={!canVeto || busy}
           onClick={() => call((x) => x.vetoWithdrawal(), "VETO RELEASE")}
           style={{

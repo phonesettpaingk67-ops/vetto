@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { parseEther } from "ethers";
 import { useWallet } from "@/components/WalletProvider";
-import { Empty, KeyRow, Panel, Pill } from "@/components/ui";
+import { Empty, Fill, KeyRow, Panel, Pill } from "@/components/ui";
 import { BOND_BPS, FACTORY_ABI, STAGE_COLOR } from "@/lib/contracts";
 import { eth, shortAddr } from "@/lib/format";
 import type { CampaignData } from "@/lib/useChainData";
@@ -78,7 +78,12 @@ export default function CampaignsTab({
         ) : (
           <div className="cards">
             {campaigns.map((c, i) => (
-              <CampaignCard key={c.addr} c={c} onClick={() => onSelect(i)} />
+              <CampaignCard
+                key={c.addr}
+                c={c}
+                index={i}
+                onClick={() => onSelect(i)}
+              />
             ))}
           </div>
         )}
@@ -143,17 +148,29 @@ export default function CampaignsTab({
   );
 }
 
-function CampaignCard({ c, onClick }: { c: CampaignData; onClick: () => void }) {
+function CampaignCard({
+  c,
+  index,
+  onClick,
+}: {
+  c: CampaignData;
+  index: number;
+  onClick: () => void;
+}) {
   const pct = Math.min(100, (Number(c.raised) * 100) / Math.max(1, Number(c.goal)));
   return (
     <div
-      className="panel"
+      className="panel card"
       onClick={onClick}
-      style={{
-        padding: 14,
-        cursor: "pointer",
-        borderLeft: `2px solid ${STAGE_COLOR[c.stage]}`,
-      }}
+      style={
+        {
+          padding: 14,
+          cursor: "pointer",
+          borderLeft: `2px solid ${STAGE_COLOR[c.stage]}`,
+          // caps the stagger so a long registry does not crawl in
+          "--i": Math.min(index, 11),
+        } as React.CSSProperties
+      }
     >
       <div className="row" style={{ alignItems: "flex-start", marginBottom: 10 }}>
         <div style={{ fontSize: 13, fontWeight: 500, lineHeight: 1.35 }}>
@@ -162,13 +179,7 @@ function CampaignCard({ c, onClick }: { c: CampaignData; onClick: () => void }) 
         <Pill stage={c.stage} />
       </div>
       <div className="track" style={{ height: 4, marginBottom: 8 }}>
-        <div
-          className="fill"
-          style={{
-            width: `${pct}%`,
-            background: pct >= 100 ? "var(--ok)" : "var(--bar)",
-          }}
-        />
+        <Fill pct={pct} color={pct >= 100 ? "var(--ok)" : "var(--bar)"} />
       </div>
       <div className="row mono" style={{ fontSize: 11 }}>
         <span>

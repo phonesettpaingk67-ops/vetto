@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { WalletProvider, useWallet } from "@/components/WalletProvider";
 import { ThemeToggle, Toast } from "@/components/ui";
 import SetupTab from "@/components/SetupTab";
@@ -30,10 +30,15 @@ export default function Page() {
 }
 
 function App() {
-  const { account, networkLabel, toast, connect } = useWallet();
+  const { account, networkLabel, toast, connect, busy } = useWallet();
   const data = useChainData();
   const [page, setPage] = useState<PageKey>("setup");
   const [selected, setSelected] = useState<number | null>(null);
+
+  // CSS holds the interface still while a transaction is in flight
+  useEffect(() => {
+    document.body.dataset.busy = busy ? "true" : "false";
+  }, [busy]);
 
   const openCampaign = (index: number) => {
     setSelected(index);
@@ -91,11 +96,14 @@ function App() {
       </div>
 
       <div className="wrap">
-        {page === "setup" && <SetupTab data={data} />}
-        {page === "campaigns" && <CampaignsTab data={data} onSelect={openCampaign} />}
-        {page === "campaign" && <CampaignTab data={data} selected={selected} />}
-        {page === "pool" && <PoolTab data={data} />}
-        {page === "claims" && <ClaimsTab data={data} />}
+        {/* keyed so switching tabs replays the entrance animation */}
+        <div className="tabpanel" key={page}>
+          {page === "setup" && <SetupTab data={data} />}
+          {page === "campaigns" && <CampaignsTab data={data} onSelect={openCampaign} />}
+          {page === "campaign" && <CampaignTab data={data} selected={selected} />}
+          {page === "pool" && <PoolTab data={data} />}
+          {page === "claims" && <ClaimsTab data={data} />}
+        </div>
       </div>
 
       {toast && <Toast text={toast.text} error={toast.error} />}

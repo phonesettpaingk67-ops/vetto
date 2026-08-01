@@ -180,8 +180,11 @@ function ClaimCard({
           {Math.round(forPct)}% FOR
         </span>
         <div style={{ flex: 1, height: 6, background: "var(--track)", display: "flex" }}>
-          <div style={{ width: `${forPct}%`, background: "var(--ok)" }} />
-          <div style={{ width: `${100 - forPct}%`, background: "var(--dim)" }} />
+          <div className="voteseg" style={{ width: `${forPct}%`, background: "var(--ok)" }} />
+          <div
+            className="voteseg"
+            style={{ width: `${100 - forPct}%`, background: "var(--dim)" }}
+          />
         </div>
         <span
           className="mono"

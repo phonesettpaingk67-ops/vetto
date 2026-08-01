@@ -133,3 +133,107 @@
   .tsw-sun { display:none; }
   [data-theme="light"] .tsw-sun { display:block; }
   [data-theme="light"] .tsw-moon { display:none; }
+
+  /* ─── motion ──────────────────────────────────────────────────────────
+     Two rules keep this safe:
+     1. Looping animations start their 0% frame at the resting state, so
+        pausing one mid-transaction looks identical to no animation at all.
+     2. Entrance animations are never paused — a paused `both`-filled
+        entrance would strand the element at opacity 0. Freezing works by
+        killing transitions and pausing loops only. */
+
+  /* meters — grow toward the threshold marker rather than jumping */
+  .fill { transition:width .6s cubic-bezier(.22,1,.36,1),
+                     background-color .4s ease; }
+  .mark { transition:box-shadow .3s ease; }
+  /* claim vote split-bar — shifts rather than snaps as votes land */
+  .voteseg { transition:width .6s cubic-bezier(.22,1,.36,1); }
+  .mark.hit { animation:markHit 2.6s ease-in-out infinite; }
+  @keyframes markHit {
+    0%,100% { box-shadow:0 0 0 0 transparent; }
+    50%     { box-shadow:0 0 7px 1px currentColor; }
+  }
+
+  /* state ribbon — the lit slot fades across, then settles with a glow */
+  .stage { transition:border-color .34s ease, background-color .34s ease,
+                      box-shadow .34s ease, color .34s ease; }
+  .stage .mono { transition:color .34s ease; }
+  .dot { transition:background-color .34s ease, box-shadow .34s ease; }
+  .stage.on { animation:stageGlow 2.6s ease-in-out infinite; }
+  .stage.on .dot { box-shadow:0 0 6px 0 currentColor; }
+  @keyframes stageGlow {
+    0%,100% { box-shadow:0 0 0 0 transparent; }
+    50%     { box-shadow:0 0 11px -2px currentColor; }
+  }
+  /* one-shot arrival, then hand back to the idle glow */
+  .stage.arrive { animation:stageArrive .62s cubic-bezier(.22,1,.36,1),
+                            stageGlow 2.6s ease-in-out .62s infinite; }
+  @keyframes stageArrive {
+    0%   { transform:translateY(2px) scale(.97); }
+    60%  { transform:translateY(0) scale(1.02); }
+    100% { transform:none; }
+  }
+
+  /* veto — the only time-critical action, so it breathes while open */
+  .vetopulse { animation:vetoPulse 2.2s ease-in-out infinite; }
+  @keyframes vetoPulse {
+    0%,100% { box-shadow:0 0 0 0 rgba(207,91,64,0); }
+    50%     { box-shadow:0 0 0 4px rgba(207,91,64,.20); }
+  }
+
+  /* tab switching */
+  .tabpanel { animation:tabIn .2s ease-out both; }
+  @keyframes tabIn {
+    from { opacity:0; transform:translateY(6px); }
+    to   { opacity:1; transform:none; }
+  }
+
+  /* campaign cards — staggered entrance, lift on hover.
+     `backwards` (not `both`) so the finished animation stops holding
+     transform and lets :hover take it over. */
+  .card { animation:cardIn .32s ease-out backwards;
+          animation-delay:calc(var(--i,0) * 45ms);
+          transition:transform .18s ease, border-color .18s ease,
+                     box-shadow .18s ease; }
+  .card:hover { transform:translateY(-2px); border-color:var(--lineS);
+                box-shadow:0 4px 14px rgba(0,0,0,.18); }
+  @keyframes cardIn {
+    from { opacity:0; transform:translateY(8px); }
+    to   { opacity:1; transform:none; }
+  }
+
+  /* countdown — soft dip on the seconds digit each tick */
+  .cd-sec { display:inline-block; animation:secFlash .42s ease-out; }
+  @keyframes secFlash {
+    0%   { opacity:1; }
+    30%  { opacity:.5; }
+    100% { opacity:1; }
+  }
+
+  /* toasts slide up from the bottom */
+  .toast { animation:toastIn .26s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes toastIn {
+    from { opacity:0; transform:translate(-50%,16px); }
+    to   { opacity:1; transform:translate(-50%,0); }
+  }
+
+  /* pending transaction — the chain is the slow part, so the UI holds
+     still until it answers. Toasts are deliberately exempt: they carry
+     the CONFIRM / MINING / CONFIRMED status the user is waiting on. */
+  body[data-busy="true"] .wrap *,
+  body[data-busy="true"] .topbar * { transition:none !important; }
+  body[data-busy="true"] .stage.on,
+  body[data-busy="true"] .stage.arrive,
+  body[data-busy="true"] .vetopulse,
+  body[data-busy="true"] .cd-sec,
+  body[data-busy="true"] .mark.hit { animation-play-state:paused !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration:.01ms !important;
+      animation-delay:0ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:.01ms !important;
+      scroll-behavior:auto !important;
+    }
+  }

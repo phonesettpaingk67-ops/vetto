@@ -182,3 +182,5 @@ export const PROTOCOL_CONSTANTS: [string, string][] = [
 export const BOND_BPS = 2000n;
 export const VETO_THRESHOLD_BPS = 3300;
 export const CONFIRM_THRESHOLD_BPS = 5000;
+/** Rejection is measured against total member weight, not against votes cast. */
+export const REJECT_THRESHOLD_BPS = 6700;

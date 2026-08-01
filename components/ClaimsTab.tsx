@@ -9,7 +9,7 @@ import {
   KeyRow,
   Panel,
 } from "@/components/ui";
-import { MUTUAL_ABI } from "@/lib/contracts";
+import { MUTUAL_ABI, REJECT_THRESHOLD_BPS } from "@/lib/contracts";
 import { clock, eth, nowSec } from "@/lib/format";
 import type { ClaimData } from "@/lib/useChainData";
 
@@ -51,6 +51,7 @@ export default function ClaimsTab({ data }: { data: Chain }) {
                 cl={cl}
                 account={account}
                 myWeight={pool.myWeight}
+                totalWeight={pool.totalWeight}
                 busy={busy}
                 onVote={(approve) =>
                   act((m) => m.voteOnClaim(cl.id, approve), "VOTE ON CLAIM")
@@ -136,6 +137,7 @@ function ClaimCard({
   cl,
   account,
   myWeight,
+  totalWeight,
   busy,
   onVote,
   onResolve,
@@ -143,12 +145,28 @@ function ClaimCard({
   cl: ClaimData;
   account: string | null;
   myWeight: bigint;
+  totalWeight: bigint;
   busy: boolean;
   onVote: (approve: boolean) => void;
   onResolve: () => void;
 }) {
   const total = Number(cl.approve) + Number(cl.reject);
   const forPct = total ? (Number(cl.approve) * 100) / total : 0;
+
+  /**
+   * What actually blocks a claim. The contract compares rejectWeight against
+   * total member weight, so members who never vote still count in the
+   * denominator and silence works in the claimant's favour. Computed in bps
+   * the same way the contract does it, rather than through float division.
+   */
+  const objBps =
+    totalWeight > 0n ? Number((cl.reject * 10_000n) / totalWeight) : 0;
+  const objColor =
+    objBps >= REJECT_THRESHOLD_BPS
+      ? "var(--red)"
+      : objBps >= 5000
+        ? "var(--amber)"
+        : "var(--dim)";
   const secs = cl.votingEnds - nowSec();
   const open = secs > 0 && !cl.resolved;
   const canVote =
@@ -186,7 +204,10 @@ function ClaimCard({
         </div>
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>
+      <div className="lbl" style={{ marginTop: 12, marginBottom: 5 }}>
+        SPLIT OF VOTES CAST
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <span
           className="mono"
           style={{ fontSize: 10, color: "var(--ok)", flex: "0 0 auto", whiteSpace: "nowrap" }}
@@ -206,6 +227,14 @@ function ClaimCard({
         >
           {Math.round(100 - forPct)}% OBJ
         </span>
+      </div>
+
+      <div
+        className="mono"
+        style={{ fontSize: 10, marginTop: 7, color: objColor, lineHeight: 1.5 }}
+      >
+        OBJECTION {Math.round(objBps / 100)}% OF TOTAL WEIGHT ·{" "}
+        {REJECT_THRESHOLD_BPS / 100}% TO BLOCK
       </div>
 
       <div className="row" style={{ marginTop: 10, alignItems: "flex-start" }}>

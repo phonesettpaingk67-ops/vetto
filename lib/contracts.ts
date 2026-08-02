@@ -172,19 +172,32 @@ export const STAGE_COLOR: Record<Stage, string> = {
   DeliveryFailed: "var(--dim)",
 };
 
-/** Mirrors the contract constants. Shown on the Setup tab. */
-export const PROTOCOL_CONSTANTS: [string, string][] = [
-  ["MUTUAL LEVY", "3.00%"],
-  ["PLATFORM FEE", "1.00%"],
-  ["CREATOR SHARE", "96.00%"],
-  ["CREATOR BOND", "20% OF GOAL"],
-  ["VETO THRESHOLD", "33.00%"],
-  ["CONFIRM THRESHOLD", "50.00%"],
-  ["MAX CLAIM / CLAIMANT", "20% OF POOL"],
-  ["MAX CLAIM / CAMPAIGN", "30% OF POOL"],
-  ["REJECT THRESHOLD", "67% OF WEIGHT"],
-  ["VETO PERIOD", "5 MINUTES"],
-  ["CLAIM VOTING", "5 MINUTES"],
+/**
+ * Mirrors the contract constants, grouped by what they govern: what happens
+ * to the money, and what fraction of weight decides something.
+ */
+export const CONSTANT_GROUPS: { title: string; rows: [string, string][] }[] = [
+  {
+    title: "MONEY SPLIT",
+    rows: [
+      ["CREATOR SHARE", "96.00%"],
+      ["MUTUAL LEVY", "3.00%"],
+      ["PLATFORM FEE", "1.00%"],
+      ["CREATOR BOND", "20% OF GOAL"],
+    ],
+  },
+  {
+    title: "THRESHOLDS & WINDOWS",
+    rows: [
+      ["VETO THRESHOLD", "33% OF RAISE"],
+      ["CONFIRM THRESHOLD", "50% OF RAISE"],
+      ["REJECT THRESHOLD", "67% OF WEIGHT"],
+      ["MAX CLAIM / CLAIMANT", "20% OF POOL"],
+      ["MAX CLAIM / CAMPAIGN", "30% OF POOL"],
+      ["VETO PERIOD", "5 MINUTES"],
+      ["CLAIM VOTING", "5 MINUTES"],
+    ],
+  },
 ];
 
 export const BOND_BPS = 2000n;

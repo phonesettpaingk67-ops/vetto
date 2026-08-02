@@ -47,7 +47,7 @@
   .nav button { border:1px solid transparent; padding:7px 13px; font-size:10px;
                 letter-spacing:0.14em; color:var(--faint); }
   .nav button.on { color:var(--ink); border-color:var(--lineS); background:var(--sel); }
-  .wrap { max-width:1600px; margin:0 auto; padding:20px 18px 40px; }
+  .wrap { max-width:1400px; margin:0 auto; padding:20px 18px 40px; }
   .grid2 { display:grid; grid-template-columns:minmax(0,1fr) 372px; gap:20px; align-items:start; }
   .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr)); gap:14px; }
   .pill { font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:0.1em;
@@ -72,13 +72,31 @@
   .k span:last-child { color:var(--ink2); }
   .big { font-family:'IBM Plex Mono',monospace; font-size:34px; line-height:1;
          letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
-  .hint { font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--faint);
-          line-height:1.7; }
+  /* these sentences explain the protocol, so they read as body text */
+  .hint { font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--dim);
+          line-height:1.8; }
   .empty { padding:40px 18px; text-align:center; font-family:'IBM Plex Mono',monospace;
            font-size:11px; color:var(--faint); }
   /* constants get the wide column, so flow them into as many tracks as fit */
   .constgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
                column-gap:26px; }
+  /* panels flow into as many columns as fit and keep their natural height,
+     rather than one wide strip with dead space beneath it */
+  .panelgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr));
+               gap:16px; align-items:start; }
+  .panelgrid .wide { grid-column:span 2; }
+  @media (max-width: 1080px) { .panelgrid .wide { grid-column:span 1; } }
+  .panelhead { font-family:'IBM Plex Mono',monospace; font-size:11px;
+               letter-spacing:0.16em; color:var(--dim); margin-bottom:10px; }
+  .prose { font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--dim);
+           line-height:1.8; }
+  .prose p { margin:0 0 10px; }
+  .prose p:last-child { margin-bottom:0; }
+  .prose b { color:var(--ink2); font-weight:600; }
+
+  /* pool inflow split */
+  .srcbar { display:flex; height:10px; background:var(--track); overflow:hidden; }
+  .srcbar > div { transition:width .6s cubic-bezier(.22,1,.36,1); }
   .exlink { color:var(--cyan); text-decoration:none; font-size:11px;
             border-bottom:1px solid transparent; }
   .exlink:hover { border-bottom-color:var(--cyan); }

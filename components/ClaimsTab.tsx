@@ -32,6 +32,27 @@ export default function ClaimsTab({ data }: { data: Chain }) {
     if (ok) await refresh();
   };
 
+  // your own claims lead; the rest keep their reverse-chronological order
+  const isMine = (cl: ClaimData) =>
+    !!account && cl.claimant.toLowerCase() === account.toLowerCase();
+  const mine = claims.filter(isMine);
+  const others = claims.filter((cl) => !isMine(cl));
+
+  const render = (cl: ClaimData) => (
+    <ClaimCard
+      key={cl.id}
+      cl={cl}
+      account={account}
+      myWeight={pool.myWeight}
+      totalWeight={pool.totalWeight}
+      busy={busy}
+      onVote={(approve) =>
+        act((m) => m.voteOnClaim(cl.id, approve), "VOTE ON CLAIM")
+      }
+      onResolve={() => act((m) => m.resolveClaim(cl.id), "RESOLVE CLAIM")}
+    />
+  );
+
   return (
     <div className="grid2">
       <div>
@@ -45,24 +66,18 @@ export default function ClaimsTab({ data }: { data: Chain }) {
         {claims.length === 0 ? (
           <Empty>NO CLAIMS FILED</Empty>
         ) : (
-          <div className="cards">
-            {claims.map((cl) => (
-              <ClaimCard
-                key={cl.id}
-                cl={cl}
-                account={account}
-                myWeight={pool.myWeight}
-                totalWeight={pool.totalWeight}
-                busy={busy}
-                onVote={(approve) =>
-                  act((m) => m.voteOnClaim(cl.id, approve), "VOTE ON CLAIM")
-                }
-                onResolve={() =>
-                  act((m) => m.resolveClaim(cl.id), "RESOLVE CLAIM")
-                }
-              />
-            ))}
-          </div>
+          <>
+            {mine.length > 0 && (
+              <>
+                <div className="panelhead">YOUR CLAIMS</div>
+                <div className="cards" style={{ marginBottom: 22 }}>
+                  {mine.map(render)}
+                </div>
+                <div className="panelhead">ALL CLAIMS</div>
+              </>
+            )}
+            <div className="cards">{others.map(render)}</div>
+          </>
         )}
       </div>
 

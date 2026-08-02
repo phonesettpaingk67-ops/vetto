@@ -120,6 +120,50 @@ async function getLogsAnywhere(
   throw lastErr;
 }
 
+export interface PoolSources {
+  /** 3% levies from campaigns that released successfully. */
+  levies: bigint;
+  /** Creator bonds slashed after delivery never happened. */
+  slashed: bigint;
+  /** Total the mutual acknowledges receiving — a cross-check on the two above. */
+  received: bigint;
+}
+
+/**
+ * Where the pool's money came from.
+ *
+ * Both inflows reach the mutual through receiveLevy(), so LevyReceived alone
+ * cannot tell them apart. The campaign side can: FundsReleased carries the
+ * levy as its second argument, and BondSlashed carries the slashed bond. Their
+ * sum should equal the mutual's own LevyReceived total, which is returned so
+ * the caller can verify rather than assume.
+ */
+export async function fetchPoolSources(
+  campaignAddrs: string[],
+  mutualAddr: string,
+): Promise<PoolSources> {
+  const [campaignRes, mutualRes] = await Promise.all([
+    campaignAddrs.length
+      ? getLogsAnywhere(campaignAddrs)
+      : Promise.resolve({ logs: [] as Log[], provider: null }),
+    getLogsAnywhere([mutualAddr]),
+  ]);
+
+  let levies = 0n;
+  let slashed = 0n;
+  for (const item of decode(campaignRes.logs, campaignIface)) {
+    if (item.name === "FundsReleased") levies += item.args[1] as bigint;
+    if (item.name === "BondSlashed") slashed += item.args[0] as bigint;
+  }
+
+  let received = 0n;
+  for (const item of decode(mutualRes.logs, mutualIface)) {
+    if (item.name === "LevyReceived") received += item.args[1] as bigint;
+  }
+
+  return { levies, slashed, received };
+}
+
 /**
  * Reverse-chronological events for the given contracts. Campaign and mutual
  * addresses are queried separately because each needs its own ABI to decode,

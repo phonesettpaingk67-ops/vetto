@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useWallet, type TxBuilder } from "@/components/WalletProvider";
 import { AddressLink, ConnectHint, Empty, KeyRow, Panel } from "@/components/ui";
 import { MUTUAL_ABI } from "@/lib/contracts";
+import { fetchPoolSources, type PoolSources as PoolSourceData } from "@/lib/activity";
 import { eth } from "@/lib/format";
 
 type Chain = ReturnType<typeof import("@/lib/useChainData").useChainData>;
@@ -103,11 +105,41 @@ export default function PoolTab({ data }: { data: Chain }) {
           )}
         </Panel>
 
-        <div className="hint" style={{ marginTop: 12 }}>
-          The pool is funded only by the 3% levy on successful campaigns and by
-          slashed creator bonds. A single claim is capped at 20% of the balance
-          and one campaign at 30%, so compensation is partial by design.
+        <div className="panelhead" style={{ margin: "20px 0 10px" }}>
+          WHERE THE MONEY CAME FROM
         </div>
+        <PoolSources campaigns={campaigns} mutualAddr={mutualAddr} />
+
+        <div className="panelhead" style={{ margin: "20px 0 10px" }}>
+          HOW THE POOL WORKS
+        </div>
+        <Panel>
+          <div className="prose">
+            <p>
+              Nobody buys into this pool. It fills from two places only: the 3%
+              levy taken from every campaign that releases its funds, and the
+              bonds of creators who took the money and never delivered. That
+              second source means the people who caused the losses are partly
+              paying for them.
+            </p>
+            <p>
+              Because the pool is small and shared, compensation is capped rather
+              than complete. One claimant can take at most{" "}
+              <b>20% of the balance</b>, and all claims against a single campaign
+              at most <b>30%</b> between them. A large failure therefore cannot
+              drain the pool and leave the next set of backers with nothing.
+              Expect partial recovery, not a refund.
+            </p>
+            <p>
+              <b>Membership</b> is earned by having backed something. Registering
+              a campaign you funded turns your pledge into voting weight, which
+              is what lets you claim and, just as importantly, vote on everyone
+              else&apos;s claims. Claims pass unless 67% of total member weight
+              objects, so the burden sits on the membership to block a bad claim
+              rather than on an honest backer to argue for their own payout.
+            </p>
+          </div>
+        </Panel>
       </div>
 
       <div>
@@ -163,5 +195,100 @@ export default function PoolTab({ data }: { data: Chain }) {
         </Panel>
       </div>
     </div>
+  );
+}
+
+/**
+ * Splits the pool's lifetime inflow into levies and slashed bonds. Neither is
+ * stored on-chain separately — both arrive through receiveLevy — so the split
+ * is reconstructed from the campaign-side events. See fetchPoolSources.
+ */
+function PoolSources({
+  campaigns,
+  mutualAddr,
+}: {
+  campaigns: { addr: string }[];
+  mutualAddr: string;
+}) {
+  const [src, setSrc] = useState<PoolSourceData | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const addrKey = campaigns.map((c) => c.addr).join(",");
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const out = await fetchPoolSources(
+          addrKey ? addrKey.split(",") : [],
+          mutualAddr,
+        );
+        if (live) setSrc(out);
+      } catch {
+        if (live) setFailed(true);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [addrKey, mutualAddr]);
+
+  if (failed) {
+    return (
+      <Panel>
+        <div className="hint">Could not read the pool&apos;s inflow history.</div>
+      </Panel>
+    );
+  }
+  if (!src) {
+    return (
+      <Panel>
+        <div className="hint">Reading inflow history from Sepolia…</div>
+      </Panel>
+    );
+  }
+
+  const total = src.levies + src.slashed;
+  const pct = (v: bigint) =>
+    total > 0n ? Number((v * 10_000n) / total) / 100 : 0;
+  // the two campaign-side sums should account for everything the mutual saw
+  const reconciles = total === src.received;
+
+  return (
+    <Panel>
+      <div className="row" style={{ marginBottom: 9 }}>
+        <span className="lbl">LIFETIME INFLOW</span>
+        <span className="mono" style={{ fontSize: 11, color: "var(--ink2)" }}>
+          {eth(total)} ETH
+        </span>
+      </div>
+
+      <div className="srcbar">
+        <div style={{ width: `${pct(src.levies)}%`, background: "var(--ok)" }} />
+        <div style={{ width: `${pct(src.slashed)}%`, background: "var(--red)" }} />
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <KeyRow
+          label={`LEVIES ON RELEASES (${pct(src.levies).toFixed(0)}%)`}
+          value={`${eth(src.levies)} ETH`}
+          color="var(--ok)"
+        />
+        <KeyRow
+          label={`SLASHED BONDS (${pct(src.slashed).toFixed(0)}%)`}
+          value={`${eth(src.slashed)} ETH`}
+          color="var(--red)"
+          last
+        />
+      </div>
+
+      {!reconciles && (
+        <div className="hint" style={{ marginTop: 10 }}>
+          Note: the mutual recorded {eth(src.received)} ETH received, which does
+          not match the campaign-side total. Some history is likely outside the
+          block range searched.
+        </div>
+      )}
+    </Panel>
   );
 }

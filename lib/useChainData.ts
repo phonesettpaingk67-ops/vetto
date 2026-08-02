@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Contract, ZeroAddress, type JsonRpcProvider } from "ethers";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Interface, ZeroAddress, type JsonRpcProvider } from "ethers";
 import { useWallet } from "@/components/WalletProvider";
 import {
   CAMPAIGN_ABI,
@@ -13,14 +13,15 @@ import {
   STAGES,
   type Stage,
 } from "@/lib/contracts";
+import { multicall, pick, type Call } from "@/lib/multicall";
 import { withRpc } from "@/lib/rpc";
 import { nowSec } from "@/lib/format";
 
-/** Contract methods are looked up by name from the ABI at runtime. */
-type ReadContract = Contract &
-  Record<string, (...args: unknown[]) => Promise<unknown>>;
+const campaignIface = new Interface(CAMPAIGN_ABI);
+const factoryIface = new Interface(FACTORY_ABI);
+const mutualIface = new Interface(MUTUAL_ABI);
 
-/** What the registry list needs. Deliberately small — it is fetched per campaign. */
+/** What the registry list needs — available the moment the list loads. */
 export interface CampaignSummary {
   addr: string;
   state: number;
@@ -33,7 +34,7 @@ export interface CampaignSummary {
   mine: bigint;
 }
 
-/** The rest, fetched only for the campaign actually open. */
+/** The rest, fetched per campaign and cached for the session. */
 export interface CampaignDetail extends CampaignSummary {
   fundingDeadline: number;
   commitmentLock: number;
@@ -75,12 +76,12 @@ export interface ClaimData {
 
 const IDLE_MS = 12_000;
 const URGENT_MS = 4_000;
-/** Below this many seconds to a deadline, poll at URGENT_MS. */
 const URGENT_WINDOW = 30;
-/** After a deadline passes, the chain needs a block or two to agree. */
 const EXPIRY_RETRIES = [2_000, 4_000, 6_000];
+const MAX_CAMPAIGNS = 50;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const key = (a: string) => a.toLowerCase();
 
 /** The deadline a campaign is currently counting toward, or 0 if none. */
 export function activeDeadline(c: CampaignDetail | null): number {
@@ -91,6 +92,39 @@ export function activeDeadline(c: CampaignDetail | null): number {
   return 0;
 }
 
+/** The eleven detail-only reads, as one multicall. */
+async function loadDetailCalls(
+  p: JsonRpcProvider,
+  addr: string,
+  who: string,
+  base: CampaignSummary,
+): Promise<CampaignDetail> {
+  const fns = [
+    "fundingDeadline", "commitmentLock", "deliveryDeadline", "vetoEndsAt",
+    "fundsReleased", "bond", "bondSettled", "vetoBps", "confirmationBps",
+  ];
+  const calls: Call[] = fns.map((fn) => ({ target: addr, iface: campaignIface, fn }));
+  calls.push({ target: addr, iface: campaignIface, fn: "hasVetoed", args: [who] });
+  calls.push({ target: addr, iface: campaignIface, fn: "hasConfirmed", args: [who] });
+
+  const r = await multicall(p, calls);
+
+  return {
+    ...base,
+    fundingDeadline: Number(pick(r, 0, 0n)),
+    commitmentLock: Number(pick(r, 1, 0n)),
+    deliveryDeadline: Number(pick(r, 2, 0n)),
+    vetoEndsAt: Number(pick(r, 3, 0n)),
+    released: pick(r, 4, false),
+    bond: pick(r, 5, 0n),
+    bondSettled: pick(r, 6, false),
+    vetoBps: Number(pick(r, 7, 0n)),
+    confirmBps: Number(pick(r, 8, 0n)),
+    vetoed: pick(r, 9, false),
+    confirmed: pick(r, 10, false),
+  };
+}
+
 export function useChainData(selectedAddr: string | null) {
   const { account, busy } = useWallet();
 
@@ -98,7 +132,7 @@ export function useChainData(selectedAddr: string | null) {
   const factoryAddr = FACTORY_ADDRESS;
 
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
-  const [detail, setDetail] = useState<CampaignDetail | null>(null);
+  const [detailCache, setDetailCache] = useState<Record<string, CampaignDetail>>({});
   const [pool, setPool] = useState<PoolData | null>(null);
   const [claims, setClaims] = useState<ClaimData[]>([]);
   const [remaining, setRemaining] = useState<Record<string, bigint>>({});
@@ -106,242 +140,197 @@ export function useChainData(selectedAddr: string | null) {
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const [rpcDown, setRpcDown] = useState(false);
 
-  // read inside timers without restarting them
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const selectedRef = useRef(selectedAddr);
   selectedRef.current = selectedAddr;
   const accountRef = useRef(account);
   accountRef.current = account;
+  const campaignsRef = useRef<CampaignSummary[]>([]);
+  const claimsRef = useRef<ClaimData[]>([]);
   const detailRef = useRef<CampaignDetail | null>(null);
-  const deadlinesRef = useRef<number[]>([]);
   const lastRunRef = useRef(0);
   const inFlightRef = useRef<Promise<void> | null>(null);
+  const detailInFlight = useRef<Set<string>>(new Set());
 
-  const loadCampaigns = useCallback(
-    async (p: JsonRpcProvider, who: string | null): Promise<CampaignSummary[]> => {
-      const factory = new Contract(factoryAddr, FACTORY_ABI, p) as ReadContract;
-      const count = Number(await factory.campaignCount());
-      if (count === 0) return [];
-
-      const addrs = (await factory.getCampaigns(0, Math.min(count, 50))) as string[];
-
-      // six fields each, issued together so ethers batches them
-      return Promise.all(
-        addrs.map(async (addr): Promise<CampaignSummary> => {
-          const c = new Contract(addr, CAMPAIGN_ABI, p) as ReadContract;
-          const [st, creator, desc, goal, raised, backers, mine] =
-            (await Promise.all([
-              c.state(),
-              c.creator(),
-              c.description(),
-              c.goal(),
-              c.totalRaised(),
-              c.backerCount(),
-              who ? c.donations(who) : Promise.resolve(0n),
-            ])) as [bigint, string, string, bigint, bigint, bigint, bigint];
-
-          return {
-            addr,
-            state: Number(st),
-            stage: STAGES[Number(st)],
-            creator,
-            desc,
-            goal,
-            raised,
-            backers: Number(backers),
-            mine,
-          };
-        }),
-      );
-    },
-    [factoryAddr],
+  /** The open campaign's summary — in memory as soon as the list has loaded. */
+  const summary = useMemo(
+    () =>
+      selectedAddr
+        ? (campaigns.find((c) => key(c.addr) === key(selectedAddr)) ?? null)
+        : null,
+    [campaigns, selectedAddr],
   );
 
-  const loadDetail = useCallback(
-    async (
-      p: JsonRpcProvider,
-      base: CampaignSummary,
-      who: string | null,
-    ): Promise<CampaignDetail> => {
-      const c = new Contract(base.addr, CAMPAIGN_ABI, p) as ReadContract;
-      const [
-        fundingDeadline, commitmentLock, deliveryDeadline, vetoEndsAt,
-        released, bond, bondSettled, vetoBps, confirmBps, vetoed, confirmed,
-      ] = (await Promise.all([
-        c.fundingDeadline(),
-        c.commitmentLock(),
-        c.deliveryDeadline(),
-        c.vetoEndsAt(),
-        c.fundsReleased(),
-        c.bond(),
-        c.bondSettled(),
-        c.vetoBps(),
-        c.confirmationBps(),
-        who ? c.hasVetoed(who) : Promise.resolve(false),
-        who ? c.hasConfirmed(who) : Promise.resolve(false),
-      ])) as [
-        bigint, bigint, bigint, bigint, boolean, bigint,
-        boolean, bigint, bigint, boolean, boolean,
-      ];
+  /**
+   * Keyed by address, so switching campaigns can never show the previous
+   * one's numbers while the new fetch is still out.
+   */
+  const detail = selectedAddr ? (detailCache[key(selectedAddr)] ?? null) : null;
+  detailRef.current = detail;
 
-      return {
-        ...base,
-        fundingDeadline: Number(fundingDeadline),
-        commitmentLock: Number(commitmentLock),
-        deliveryDeadline: Number(deliveryDeadline),
-        vetoEndsAt: Number(vetoEndsAt),
-        released,
-        bond,
-        bondSettled,
-        vetoBps: Number(vetoBps),
-        confirmBps: Number(confirmBps),
-        vetoed,
-        confirmed,
+  /**
+   * Everything except per-campaign detail, as two requests: one to learn the
+   * registry contents and pool state, then one for every per-row read.
+   */
+  const loadAll = useCallback(
+    async (p: JsonRpcProvider, who: string) => {
+      const first: Call[] = [
+        { target: factoryAddr, iface: factoryIface, fn: "getCampaigns", args: [0, MAX_CAMPAIGNS] },
+        { target: mutualAddr, iface: mutualIface, fn: "poolBalance" },
+        { target: mutualAddr, iface: mutualIface, fn: "maxClaimNow" },
+        { target: mutualAddr, iface: mutualIface, fn: "totalMemberWeight" },
+        { target: mutualAddr, iface: mutualIface, fn: "totalPaidOut" },
+        { target: mutualAddr, iface: mutualIface, fn: "owner" },
+        { target: mutualAddr, iface: mutualIface, fn: "factory" },
+        { target: mutualAddr, iface: mutualIface, fn: "memberWeight", args: [who] },
+        { target: mutualAddr, iface: mutualIface, fn: "pendingPayout", args: [who] },
+        { target: mutualAddr, iface: mutualIface, fn: "claimCount" },
+      ];
+      const a = await multicall(p, first);
+
+      const addrs = pick<string[]>(a, 0, []);
+      const balance = pick(a, 1, 0n);
+      const poolData: PoolData = {
+        balance,
+        maxClaim: pick(a, 2, 0n),
+        campaignCap: (balance * BigInt(MAX_CAMPAIGN_BPS)) / 10_000n,
+        totalWeight: pick(a, 3, 0n),
+        paidOut: pick(a, 4, 0n),
+        owner: pick(a, 5, ZeroAddress),
+        factory: pick(a, 6, ZeroAddress),
+        myWeight: pick(a, 7, 0n),
+        pending: pick(a, 8, 0n),
       };
+      const claimCount = Number(pick(a, 9, 0n));
+      const ids = Array.from(
+        { length: Math.min(claimCount, MAX_CAMPAIGNS) },
+        (_, i) => claimCount - 1 - i,
+      );
+
+      // one request for every per-campaign and per-claim read
+      const second: Call[] = [];
+      for (const addr of addrs) {
+        second.push(
+          { target: addr, iface: campaignIface, fn: "state" },
+          { target: addr, iface: campaignIface, fn: "creator" },
+          { target: addr, iface: campaignIface, fn: "description" },
+          { target: addr, iface: campaignIface, fn: "goal" },
+          { target: addr, iface: campaignIface, fn: "totalRaised" },
+          { target: addr, iface: campaignIface, fn: "backerCount" },
+          { target: addr, iface: campaignIface, fn: "donations", args: [who] },
+          // cheap inside the batch, and it saves a follow-up round trip
+          { target: mutualAddr, iface: mutualIface, fn: "campaignRemaining", args: [addr] },
+        );
+      }
+      for (const id of ids) {
+        second.push(
+          { target: mutualAddr, iface: mutualIface, fn: "getClaim", args: [id] },
+          { target: mutualAddr, iface: mutualIface, fn: "hasVoted", args: [id, who] },
+        );
+      }
+
+      const b = await multicall(p, second);
+
+      const rows: CampaignSummary[] = [];
+      const rem: Record<string, bigint> = {};
+      addrs.forEach((addr, i) => {
+        const o = i * 8;
+        const st = Number(pick(b, o, 0n));
+        rows.push({
+          addr,
+          state: st,
+          stage: STAGES[st],
+          creator: pick(b, o + 1, ZeroAddress),
+          desc: pick(b, o + 2, ""),
+          goal: pick(b, o + 3, 0n),
+          raised: pick(b, o + 4, 0n),
+          backers: Number(pick(b, o + 5, 0n)),
+          mine: pick(b, o + 6, 0n),
+        });
+        rem[addr] = pick(b, o + 7, 0n);
+      });
+
+      const base = addrs.length * 8;
+      const claimRows: ClaimData[] = ids.map((id, i) => {
+        // getClaim returns eight flat values, so the decoded row IS the tuple
+        const c = (b[base + i * 2] ?? []) as unknown as [
+          string, string, bigint, bigint, bigint, bigint, boolean, boolean,
+        ];
+        return {
+          id,
+          claimant: c[0] ?? ZeroAddress,
+          campaign: c[1] ?? ZeroAddress,
+          amount: c[2] ?? 0n,
+          votingEnds: Number(c[3] ?? 0n),
+          approve: c[4] ?? 0n,
+          reject: c[5] ?? 0n,
+          resolved: c[6] ?? false,
+          approved: c[7] ?? false,
+          voted: pick(b, base + i * 2 + 1, false),
+        };
+      });
+
+      return { rows, poolData, claimRows, rem };
+    },
+    [factoryAddr, mutualAddr],
+  );
+
+  /**
+   * Detail runs on its own request rather than inside the refresh, so opening
+   * a campaign never waits on the registry, pool and claims being re-read.
+   */
+  const fetchDetail = useCallback(
+    async (addr: string) => {
+      const k = key(addr);
+      if (detailInFlight.current.has(k)) return;
+      detailInFlight.current.add(k);
+      try {
+        const who = accountRef.current ?? ZeroAddress;
+        const base =
+          campaignsRef.current.find((c) => key(c.addr) === k) ??
+          ({
+            addr, state: 0, stage: STAGES[0], creator: ZeroAddress, desc: "",
+            goal: 0n, raised: 0n, backers: 0, mine: 0n,
+          } satisfies CampaignSummary);
+
+        const full = await withRpc((p) => loadDetailCalls(p, addr, who, base));
+        setDetailCache((prev) => ({ ...prev, [k]: full }));
+      } catch {
+        // quiet — the poll will try again
+      } finally {
+        detailInFlight.current.delete(k);
+      }
     },
     [],
   );
 
-  const loadPool = useCallback(
-    async (p: JsonRpcProvider, who: string | null): Promise<PoolData> => {
-      const m = new Contract(mutualAddr, MUTUAL_ABI, p) as ReadContract;
-      const [balance, maxClaim, totalWeight, paidOut, owner, factory, myWeight, pending] =
-        (await Promise.all([
-          m.poolBalance(),
-          m.maxClaimNow(),
-          m.totalMemberWeight(),
-          m.totalPaidOut(),
-          m.owner(),
-          m.factory(),
-          who ? m.memberWeight(who) : Promise.resolve(0n),
-          who ? m.pendingPayout(who) : Promise.resolve(0n),
-        ])) as [bigint, bigint, bigint, bigint, string, string, bigint, bigint];
-
-      return {
-        balance,
-        maxClaim,
-        campaignCap: (balance * BigInt(MAX_CAMPAIGN_BPS)) / 10_000n,
-        totalWeight,
-        paidOut,
-        owner,
-        factory,
-        myWeight,
-        pending,
-      };
-    },
-    [mutualAddr],
-  );
-
-  const loadClaims = useCallback(
-    async (p: JsonRpcProvider, who: string | null): Promise<ClaimData[]> => {
-      const m = new Contract(mutualAddr, MUTUAL_ABI, p) as ReadContract;
-      const count = Number(await m.claimCount());
-      if (count === 0) return [];
-      const ids = Array.from({ length: Math.min(count, 50) }, (_, i) => count - 1 - i);
-
-      return Promise.all(
-        ids.map(async (id): Promise<ClaimData> => {
-          const [c, voted] = (await Promise.all([
-            m.getClaim(id),
-            who ? m.hasVoted(id, who) : Promise.resolve(false),
-          ])) as [
-            [string, string, bigint, bigint, bigint, bigint, boolean, boolean],
-            boolean,
-          ];
-          return {
-            id,
-            claimant: c[0],
-            campaign: c[1],
-            amount: c[2],
-            votingEnds: Number(c[3]),
-            approve: c[4],
-            reject: c[5],
-            resolved: c[6],
-            approved: c[7],
-            voted,
-          };
-        }),
-      );
-    },
-    [mutualAddr],
-  );
-
-  /** How much of the pool is still available to a given failed campaign. */
-  const loadRemaining = useCallback(
-    async (p: JsonRpcProvider, addrs: string[]): Promise<Record<string, bigint>> => {
-      if (addrs.length === 0) return {};
-      const m = new Contract(mutualAddr, MUTUAL_ABI, p) as ReadContract;
-      const values = (await Promise.all(
-        addrs.map((a) => m.campaignRemaining(a)),
-      )) as bigint[];
-      return Object.fromEntries(addrs.map((a, i) => [a, values[i]]));
-    },
-    [mutualAddr],
-  );
-
-  /**
-   * Never drops a request. A caller that asks mid-flight — a selection
-   * change, an expiry retry — waits for the pass in progress and then gets a
-   * genuinely fresh one, because being handed the previous pass's data would
-   * mean reading state from before the thing it is waiting on.
-   */
   const runRefresh = useCallback(async (): Promise<void> => {
     lastRunRef.current = Date.now();
     setLoading(true);
-
-    const who = accountRef.current;
-    const wanted = selectedRef.current;
+    const who = accountRef.current ?? ZeroAddress;
 
     try {
-      await withRpc(async (p) => {
-        const [summaries, poolData, claimRows] = await Promise.all([
-          loadCampaigns(p, who),
-          loadPool(p, who),
-          loadClaims(p, who),
-        ]);
+      const { rows, poolData, claimRows, rem } = await withRpc((p) => loadAll(p, who));
 
-        const base = wanted
-          ? summaries.find((c) => c.addr.toLowerCase() === wanted.toLowerCase())
-          : undefined;
-        const full = base ? await loadDetail(p, base, who) : null;
-
-        // only campaigns this account could actually claim against
-        const claimable = who
-          ? summaries.filter((c) => c.state === 8 && c.mine > 0n).map((c) => c.addr)
-          : [];
-        const rem = await loadRemaining(p, claimable);
-
-        setCampaigns(summaries);
-        setPool(poolData);
-        setClaims(claimRows);
-        setDetail(full);
-        setRemaining(rem);
-        detailRef.current = full;
-
-        // what the poll interval should watch
-        const open = claimRows
-          .filter((c) => !c.resolved && c.votingEnds > nowSec())
-          .map((c) => c.votingEnds);
-        const d = activeDeadline(full);
-        deadlinesRef.current = d > 0 ? [d, ...open] : open;
-      });
+      setCampaigns(rows);
+      setPool(poolData);
+      setClaims(claimRows);
+      setRemaining(rem);
+      campaignsRef.current = rows;
+      claimsRef.current = claimRows;
 
       setRpcDown(false);
       setLastUpdated(Date.now());
     } catch {
-      // every endpoint refused. Stay quiet in the UI beyond the header marker
-      // and let the next tick try again — transport noise is not the user's
-      // problem unless it persists.
       setRpcDown(true);
     } finally {
       setLoading(false);
     }
-  }, [loadCampaigns, loadDetail, loadPool, loadClaims, loadRemaining]);
+  }, [loadAll]);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (inFlightRef.current) await inFlightRef.current.catch(() => {});
-
     const run = runRefresh();
     inFlightRef.current = run;
     try {
@@ -349,13 +338,11 @@ export function useChainData(selectedAddr: string | null) {
     } finally {
       if (inFlightRef.current === run) inFlightRef.current = null;
     }
-  }, [runRefresh]);
+    // the open campaign's detail refreshes alongside, not behind
+    const sel = selectedRef.current;
+    if (sel) void fetchDetail(sel);
+  }, [runRefresh, fetchDetail]);
 
-  /**
-   * Called when a countdown hits zero. The chain's block.timestamp trails the
-   * local clock, so wait before asking, then ask again if the state has not
-   * moved yet — on Sepolia the new state can be a block or two behind.
-   */
   const watchExpiry = useCallback(async () => {
     const before = detailRef.current?.state ?? null;
     for (const wait of EXPIRY_RETRIES) {
@@ -365,23 +352,31 @@ export function useChainData(selectedAddr: string | null) {
     }
   }, [refresh]);
 
-  // mount, and again whenever the account or the open campaign changes.
-  // `refresh` is stable, so this fires only on those changes.
+  // account-specific fields are baked into the cache, so it cannot survive a
+  // change of account
+  useEffect(() => {
+    setDetailCache({});
+  }, [account]);
+
   useEffect(() => {
     void refresh();
-  }, [refresh, account, selectedAddr]);
+  }, [refresh, account]);
 
-  /**
-   * One ticker rather than an interval per rate, so the cadence can change
-   * without tearing down and rebuilding timers.
-   */
+  // opening a campaign fetches its detail immediately and independently
+  useEffect(() => {
+    if (selectedAddr) void fetchDetail(selectedAddr);
+  }, [selectedAddr, fetchDetail]);
+
   useEffect(() => {
     const t = setInterval(() => {
       if (busyRef.current || inFlightRef.current) return;
       const now = nowSec();
-      const soon = deadlinesRef.current.some(
-        (d) => d > 0 && d - now <= URGENT_WINDOW,
-      );
+      const d = activeDeadline(detailRef.current);
+      const soon =
+        (d > 0 && d - now <= URGENT_WINDOW) ||
+        claimsRef.current.some(
+          (c) => !c.resolved && c.votingEnds > now && c.votingEnds - now <= URGENT_WINDOW,
+        );
       const gap = soon ? URGENT_MS : IDLE_MS;
       if (Date.now() - lastRunRef.current >= gap) void refresh();
     }, 1_000);
@@ -389,12 +384,18 @@ export function useChainData(selectedAddr: string | null) {
   }, [refresh]);
 
   const factoryWired = !!pool && pool.factory !== ZeroAddress;
+  const detailLoading =
+    !!selectedAddr && !detail && detailInFlight.current.has(key(selectedAddr));
 
   return {
     mutualAddr,
     factoryAddr,
     campaigns,
+    /** Instant, from the list. */
+    summary,
+    /** Fills in behind it. */
     detail,
+    detailLoading,
     pool,
     claims,
     remaining,

@@ -94,6 +94,11 @@
   .prose p:last-child { margin-bottom:0; }
   .prose b { color:var(--ink2); font-weight:600; }
 
+  /* placeholder for a field still resolving */
+  .skel { display:inline-block; vertical-align:middle; background:var(--track);
+          border-radius:2px; animation:skelPulse 1.4s ease-in-out infinite; }
+  @keyframes skelPulse { 0%,100% { opacity:1; } 50% { opacity:.45; } }
+
   /* pool inflow split */
   .srcbar { display:flex; height:10px; background:var(--track); overflow:hidden; }
   .srcbar > div { transition:width .6s cubic-bezier(.22,1,.36,1); }

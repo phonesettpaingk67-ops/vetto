@@ -107,6 +107,23 @@ export function DeadlineAt({ ts }: { ts: number }) {
   );
 }
 
+/** Placeholder for a value that is still in flight. */
+export function Skeleton({
+  w = 60,
+  h = 12,
+}: {
+  w?: number | string;
+  h?: number;
+}) {
+  return (
+    <span
+      className="skel"
+      style={{ width: typeof w === "number" ? `${w}px` : w, height: h }}
+      aria-hidden="true"
+    />
+  );
+}
+
 export function Pill({ stage }: { stage: Stage }) {
   const c = STAGE_COLOR[stage] ?? "var(--dim)";
   return (

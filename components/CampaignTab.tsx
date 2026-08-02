@@ -14,6 +14,7 @@ import {
   Meter,
   Panel,
   Pill,
+  Skeleton,
   StageRibbon,
 } from "@/components/ui";
 import { CAMPAIGN_ABI, TERMINAL, type Stage } from "@/lib/contracts";
@@ -29,27 +30,35 @@ export default function CampaignTab({
   onBack: () => void;
 }) {
   const { account, busy, notify, send } = useWallet();
-  const { detail, refresh, watchExpiry } = data;
+  const { summary, detail, refresh, watchExpiry } = data;
   const [amount, setAmount] = useState("0.006");
 
-  if (!detail) {
+  // the list already holds everything needed to draw the page, so the view
+  // renders from that and the detail-only fields fill in behind it
+  const c = detail ?? summary;
+  if (!c) {
     return <Empty>NO CAMPAIGN SELECTED — PICK ONE FROM CAMPAIGNS</Empty>;
   }
 
-  const c = detail;
+  const d = detail; // null until the per-campaign read lands
+  const ready = !!d;
   const isCreator =
     !!account && c.creator.toLowerCase() === account.toLowerCase();
-  const lockPassed = nowSec() >= c.commitmentLock;
+  const lockPassed = !!d && nowSec() >= d.commitmentLock;
 
   /**
    * Gating mirrors the contract: a disabled button would revert on-chain.
    * Each action lists its preconditions in order, and the first unmet one is
    * both the reason shown and the thing that disables the button — so the
    * explanation can never disagree with the button state.
+   *
+   * Until the detail lands, nothing is actionable: half these conditions are
+   * unknown, and guessing could offer a button that reverts.
    */
   const signed = !!account;
   const gate = (...checks: [boolean, string][]): string | undefined => {
     if (busy) return "transaction pending";
+    if (!ready) return "loading campaign detail";
     for (const [ok, why] of checks) if (!ok) return why;
     return undefined;
   };
@@ -69,13 +78,13 @@ export default function CampaignTab({
     [signed, "connect a wallet"],
     [c.state === 3, "only during the veto window"],
     [c.mine > 0n, "backers only"],
-    [!c.vetoed, "you already vetoed"],
+    [!d?.vetoed, "you already vetoed"],
   );
   const whyConfirm = gate(
     [signed, "connect a wallet"],
     [c.state === 6, "only while delivering"],
     [c.mine > 0n, "backers only"],
-    [!c.confirmed, "you already confirmed"],
+    [!d?.confirmed, "you already confirmed"],
   );
   const whyRefund = gate(
     [signed, "connect a wallet"],
@@ -95,12 +104,12 @@ export default function CampaignTab({
   const whyReclaim = gate(
     [signed, "connect a wallet"],
     [isCreator, "creator only"],
-    [!c.bondSettled, "bond already settled"],
+    [!d?.bondSettled, "bond already settled"],
     [[7, 1, 4].includes(c.state), "only once delivered, failed or vetoed"],
   );
   const whySlash = gate(
     [signed, "connect a wallet"],
-    [!c.bondSettled, "bond already settled"],
+    [!d?.bondSettled, "bond already settled"],
     [c.state === 8, "only after delivery fails"],
   );
 
@@ -147,7 +156,7 @@ export default function CampaignTab({
   let onExpiry = "terminal state";
 
   if (c.state === 0) {
-    target = c.fundingDeadline;
+    target = d?.fundingDeadline ?? 0;
     cdLabel = "FUNDING CLOSES IN";
     waitingText = null;
     next = "PendingRelease / Failed";
@@ -158,7 +167,7 @@ export default function CampaignTab({
     next = "VetoWindow";
     onExpiry = "creator opens the veto window";
   } else if (c.state === 3) {
-    target = c.vetoEndsAt;
+    target = d?.vetoEndsAt ?? 0;
     cdLabel = "VETO WINDOW CLOSES IN";
     waitingText = null;
     next = "ReadyToRelease";
@@ -169,7 +178,7 @@ export default function CampaignTab({
     next = "Delivering";
     onExpiry = "delivery period starts";
   } else if (c.state === 6) {
-    target = c.deliveryDeadline;
+    target = d?.deliveryDeadline ?? 0;
     cdLabel = "DELIVERY DEADLINE IN";
     waitingText = null;
     next = "DeliveryFailed";
@@ -238,7 +247,9 @@ export default function CampaignTab({
             >
               {cdLabel}
             </div>
-            {waitingText ? (
+            {!ready ? (
+              <Skeleton w={190} h={38} />
+            ) : waitingText ? (
               <div
                 className="mono"
                 style={{ fontSize: 13, color: "var(--ink2)", lineHeight: 1.5 }}
@@ -287,26 +298,30 @@ export default function CampaignTab({
         <Meter
           label="VETO WEIGHT"
           labelColor="var(--amber)"
-          value={String(c.vetoBps / 100)}
-          target={`${bps(c.vetoBps)}% / 33%`}
+          value={String((d?.vetoBps ?? 0) / 100)}
+          target={d ? `${bps(d.vetoBps)}% / 33%` : undefined}
           fillColor="var(--amber)"
           markAt={33}
           caption={
-            c.vetoBps >= 3300
-              ? "THRESHOLD MET — RELEASE BLOCKED"
-              : `${(33 - c.vetoBps / 100).toFixed(1)}% MORE TO BLOCK`
+            !d
+              ? "…"
+              : d.vetoBps >= 3300
+                ? "THRESHOLD MET — RELEASE BLOCKED"
+                : `${(33 - d.vetoBps / 100).toFixed(1)}% MORE TO BLOCK`
           }
         />
         <Meter
           label="DELIVERY CONFIRMED"
-          value={String(c.confirmBps / 100)}
-          target={`${bps(c.confirmBps)}% / 50%`}
+          value={String((d?.confirmBps ?? 0) / 100)}
+          target={d ? `${bps(d.confirmBps)}% / 50%` : undefined}
           fillColor="var(--cyan)"
           markAt={50}
           caption={
-            c.confirmBps >= 5000
-              ? "CONFIRMED — DELIVERED"
-              : `${(50 - c.confirmBps / 100).toFixed(1)}% MORE TO CONFIRM`
+            !d
+              ? "…"
+              : d.confirmBps >= 5000
+                ? "CONFIRMED — DELIVERED"
+                : `${(50 - d.confirmBps / 100).toFixed(1)}% MORE TO CONFIRM`
           }
         />
       </div>
@@ -328,21 +343,39 @@ export default function CampaignTab({
         >
           <span>
             CREATOR BOND{" "}
-            <span style={{ color: c.bondSettled ? "var(--faint)" : "var(--amber)" }}>
-              {eth(c.bond)} ETH{c.bondSettled ? " (SETTLED)" : ""}
-            </span>
+            {d ? (
+              <span style={{ color: d.bondSettled ? "var(--faint)" : "var(--amber)" }}>
+                {eth(d.bond)} ETH{d.bondSettled ? " (SETTLED)" : ""}
+              </span>
+            ) : (
+              <Skeleton w={70} />
+            )}
           </span>
           <span>
             PLEDGE LOCK{" "}
-            <span style={{ color: lockPassed ? "var(--amber)" : "var(--ok)" }}>
-              {lockPassed ? "CLOSED" : "OPEN"}
-            </span>
+            {d ? (
+              <span style={{ color: lockPassed ? "var(--amber)" : "var(--ok)" }}>
+                {lockPassed ? "CLOSED" : "OPEN"}
+              </span>
+            ) : (
+              <Skeleton w={40} />
+            )}
           </span>
           <span>
-            VETO CAST <span style={{ color: "var(--ink2)" }}>{c.vetoed ? "YES" : "NO"}</span>
+            VETO CAST{" "}
+            {d ? (
+              <span style={{ color: "var(--ink2)" }}>{d.vetoed ? "YES" : "NO"}</span>
+            ) : (
+              <Skeleton w={24} />
+            )}
           </span>
           <span>
-            CONFIRMED <span style={{ color: "var(--ink2)" }}>{c.confirmed ? "YES" : "NO"}</span>
+            CONFIRMED{" "}
+            {d ? (
+              <span style={{ color: "var(--ink2)" }}>{d.confirmed ? "YES" : "NO"}</span>
+            ) : (
+              <Skeleton w={24} />
+            )}
           </span>
         </div>
       </div>

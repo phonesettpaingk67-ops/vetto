@@ -4,13 +4,19 @@
     --ink:#f2ece1; --ink2:#d8cfc0; --dim:#9c9184; --faint:#756b60; --off:#4c453c;
     --bar:#a88a63; --ok:#8aa860; --amber:#e0a94a; --cyan:#c08a5e; --red:#cf5b40;
     --redInk:#ffd9cf; --redBg:#2a1109;
+    /* status grey, kept separate from --dim so the body-text token can be
+       tuned for reading and this one for scanning */
+    --muted:#9c9184;
   }
   [data-theme="light"] {
-    --bg:#ebe3d5; --panel:#f4efe4; --input:#faf6ee; --sel:#ded3c0;
-    --line:rgba(60,46,28,0.17); --lineS:rgba(60,46,28,0.32); --track:rgba(60,46,28,0.13);
+    --bg:#e5ddcc; --panel:#f2ece0; --input:#faf6ec; --sel:#d8cdb8;
+    --line:rgba(60,46,28,0.20); --lineS:rgba(60,46,28,0.35); --track:rgba(60,46,28,0.15);
     --ink:#2a2219; --ink2:#4b4033; --dim:#6f6253; --faint:#8e8171; --off:#ab9e8d;
-    --bar:#7a6244; --ok:#4f7233; --amber:#96600c; --cyan:#8a5628; --red:#a83c22;
+    /* more chroma AND more contrast than before — a saturation bump alone
+       lightened these and pushed ok/amber under 4.5:1 on the panel */
+    --bar:#7a6244; --ok:#356e1a; --amber:#965200; --cyan:#8f4a14; --red:#a82f16;
     --redInk:#fff6f2; --redBg:#a83c22;
+    --muted:#5f5241;
   }
   * { box-sizing:border-box; }
   html,body { margin:0; padding:0; background:var(--bg); overflow-x:hidden; }
@@ -29,6 +35,8 @@
   .lbl { font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:0.14em; color:var(--dim); }
   .hdr { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; color:var(--dim); }
   .panel { border:1px solid var(--line); background:var(--panel); }
+  /* light only — on the dark theme a cast shadow just muddies the edge */
+  [data-theme="light"] .panel { box-shadow:0 1px 2px rgba(60,46,28,0.06); }
   .pad { padding:14px 16px; }
   input[type=text],input[type=number],textarea {
     width:100%; background:var(--input); border:1px solid var(--lineS); color:var(--ink);
@@ -271,6 +279,9 @@
                      box-shadow .18s ease; }
   .card:hover { transform:translateY(-2px); border-color:var(--lineS);
                 box-shadow:0 4px 14px rgba(0,0,0,.18); }
+  /* the dark-theme hover shadow is a cool black, which reads as grime against
+     the warm light palette — same lift, warm ink */
+  [data-theme="light"] .card:hover { box-shadow:0 4px 14px rgba(60,46,28,0.16); }
   @keyframes cardIn {
     from { opacity:0; transform:translateY(8px); }
     to   { opacity:1; transform:none; }

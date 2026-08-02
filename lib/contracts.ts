@@ -160,16 +160,21 @@ export const TERMINAL: Partial<Record<Stage, Stage>> = {
   DeliveryFailed: "Delivering",
 };
 
+/**
+ * The settled-and-unremarkable stages use --muted rather than --dim: it is
+ * the same idea as the body-text grey but tuned for scanning a pill, so the
+ * two can move independently.
+ */
 export const STAGE_COLOR: Record<Stage, string> = {
   Funding: "var(--cyan)",
-  Failed: "var(--dim)",
+  Failed: "var(--muted)",
   PendingRelease: "var(--amber)",
   VetoWindow: "var(--amber)",
-  Vetoed: "var(--dim)",
+  Vetoed: "var(--muted)",
   ReadyToRelease: "var(--ok)",
   Delivering: "var(--cyan)",
   Delivered: "var(--ok)",
-  DeliveryFailed: "var(--dim)",
+  DeliveryFailed: "var(--muted)",
 };
 
 /**

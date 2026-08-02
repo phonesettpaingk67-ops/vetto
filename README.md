@@ -4,7 +4,7 @@ Crowdfunding where backers can veto a creator's withdrawal before funds move,
 and claim partial compensation from a mutual insurance pool when delivery
 never happens.
 
-**Live:** https://vetto-fund.vercel.app
+**Live:** https://vetto-protocol.vercel.app
 **Network:** Sepolia
 
 | Contract | Address |

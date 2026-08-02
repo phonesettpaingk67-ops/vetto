@@ -4,6 +4,10 @@ Crowdfunding where backers can veto a creator's withdrawal before funds move,
 and claim partial compensation from a mutual insurance pool when delivery
 never happens.
 
+There are three main contracts: backerprotectionmutual, factorycampaign and campaign.
+For deploying, first deploy backer contract first and factorycampaign second.
+And add factorycampaign contract address to backer contract.
+
 **Live:** https://vetto-protocol.vercel.app
 **Network:** Sepolia
 
@@ -61,4 +65,6 @@ The countdown only ticks after mount, since rendering a time on the server
 would differ from the first client render and trip a hydration warning.
 
 CSC445 Section 141 — Group 19
-Phone Sett Paing Kyaw, Thiha Nyein, Arkar Min
+Phone Sett Paing Kyaw, 
+Thiha Nyein, 
+Ar Kar Min.
